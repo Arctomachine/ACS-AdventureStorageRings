@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ThingDefs>
+  <List>
+    <!--
+      These are item definitions only. Crafting recipes and the final item's
+      custom equip behavior are intentionally not declared here: their exact
+      ACS schemas and runtime integration points still need validation
+      against the target game's installed Mods/Example and Managed assemblies.
+    -->
+    <ThingDef Type="Item" Name="ASR_StorageRingBase">
+      <ThingName>Storage Ring Base</ThingName>
+      <Desc>An unfinished ring base. It has no storage effect until it is refined through Artifact Crafting.</Desc>
+      <SelectAble>1</SelectAble>
+      <VisualAble>1</VisualAble>
+      <MaxStack>1</MaxStack>
+      <Item>
+        <Kind>Material</Kind>
+        <Lable>Other</Lable>
+        <NotRandom>1</NotRandom>
+      </Item>
+    </ThingDef>
+
+    <ThingDef Type="Item" Name="ASR_StorageRing">
+      <ThingName>Storage Ring</ThingName>
+      <Desc>A finished storage ring. When equipped, it grants additional item slots to its owner's adventure-map inventory.</Desc>
+      <SelectAble>1</SelectAble>
+      <VisualAble>1</VisualAble>
+      <MaxStack>1</MaxStack>
+      <Item>
+        <Kind>Material</Kind>
+        <Lable>Other</Lable>
+        <NotRandom>1</NotRandom>
+      </Item>
+    </ThingDef>
+  </List>
+</ThingDefs>
