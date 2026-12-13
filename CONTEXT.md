@@ -7,7 +7,9 @@ This is the working context for coding agents. Read it before browsing the repos
 - **Game:** Amazing Cultivation Simulator (ACS).
 - **Mod:** Adventure Storage Rings.
 - **Repository:** https://github.com/Arctomachine/ACS-AdventureStorageRings
-- **Status:** Planning and technical investigation. README.md, this file and the approved ROADMAP.md are documentation-only. No mod implementation code exists yet.
+- **Status:** Initial implementation scaffold committed. ACS runtime behavior is not yet integrated or game-tested.
+- **Committed implementation:** `Mod/Info.json`, draft item ThingDefs, Lua capacity helper, tier test script, and DEVELOPMENT_SETUP.md.
+- **Validation so far:** capacity values independently checked against the 12 expected results; XML parsed as well-formed. No Lua interpreter or ACS installation is available in this environment, so Lua execution, game XML loading, and in-game behavior remain unverified.
 - **Approved plan:** seven iterations, detailed in ROADMAP.md. Keep its task checkboxes/status current as work proceeds.
 - **Implementation preference:** native ACS XML/Lua where possible; use Harmony through a supported loader only where native extension points are insufficient.
 - **Agent rule:** read this file before exploring the repository; update it after each material change.
@@ -96,6 +98,9 @@ The updated owner-specified formula is:
 - The custom non-combat final output is not demonstrated by XML/Lua documentation. Plan on a narrow Harmony patch that identifies our base item and substitutes the final ring while copying the artifact-crafting result (tier, quality, and any relevant properties). This is a hypothesis pending assembly inspection.
 - A dedicated character equipment slot and dynamic per-character adventure inventory capacity also appear to require code-level integration unless native hooks are found.
 - Exact bag data structures, capacity methods, UI slot-count methods, character identity/persistence hooks, artifact completion hooks and overflow behavior remain unknown.
+- The current minimal ThingDefs use the documented `ThingDef Type="Item"`, `Item/Kind`, `Item/Lable`, and `Item/NotRandom` fields. They are draft definitions and have not yet been parsed by the game. No production recipe has been added because the public guide does not provide a complete, validated `BeMade`/craft-recipe example.
+- The initial `Info.json` uses `GameVersion: 1.177` from the community guide's sample; verify or replace this value for the actual target game build before release.
+- The pure Lua capacity module is implemented at `Mod/Scripts/AdventureStorageRings/Capacity.lua`. Its tier outputs are independently validated, but the game has not yet been used to load or execute it.
 
 ## 4. Architecture hypothesis (not proven)
 
@@ -120,6 +125,7 @@ Owner-approved decisions:
 - Preserve normal item-crafting tier/quality on the base, and normal artifact-crafting tier/quality/success calculations on the final ring.
 - Only finished rings provide storage and can be equipped.
 - Use seven implementation iterations from ROADMAP.md.
+- The first-pass capacity helper and the draft item ThingDefs have been committed; this is scaffolding, not a feature-complete mod.
 
 Still open:
 - Final material costs, recipes, and which production building makes the base ring.
@@ -187,3 +193,4 @@ Use sensible temporary assumptions only for isolated prototypes and label them.
 - After every material change, update this file with the current state, architecture, decisions, dependencies, tests and remaining risks.
 - Keep README.md as the user-facing overview; keep ROADMAP.md as the approved executable project plan.
 - Update ROADMAP.md checkboxes/status as iterations progress.
+- Before implementing game hooks, obtain the exact target `Assembly-CSharp.dll`, `Assembly-CSharp-firstpass.dll`, relevant `Mods/Example` item/recipe XML, and SpiritVein Loader 1.2 documentation/source as described in DEVELOPMENT_SETUP.md.
