@@ -1,0 +1,22 @@
+# Build output
+bin/
+obj/
+[Bb]uild/
+[Dd]ebug/
+[Rr]elease/
+
+# IDE state
+.vs/
+.idea/
+*.user
+*.suo
+*.cache
+
+# Local game/decompiler files
+*.dll
+*.pdb
+*.exe
+*.il
+*.decompiled/
+GameAssemblies/
+LocalGameFiles/
