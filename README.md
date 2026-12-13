@@ -39,7 +39,9 @@ These are **additional** slots on top of the documented vanilla adventure-bag ca
 
 ## Project status
 
-**Planning and technical investigation.** The repository contains the project documentation and approved implementation roadmap. No mod implementation code has been added yet. See [CONTEXT.md](CONTEXT.md) for the current technical findings and [ROADMAP.md](ROADMAP.md) for the implementation breakdown.
+**Initial development scaffold committed; runtime integration is not complete.** The repository now includes ACS mod metadata, draft ThingDefs for the unfinished base and finished ring, a Lua capacity calculator, and capacity test cases. The in-game recipes, artifact-crafting output conversion, dedicated equipment slot, persistence and adventure inventory hooks remain unimplemented pending inspection of the target game's assemblies and working example definitions.
+
+See [CONTEXT.md](CONTEXT.md) for verified facts, current limitations and required local files. Follow [ROADMAP.md](ROADMAP.md) for the implementation sequence.
 
 ## Agent and contributor instructions
 
@@ -48,6 +50,16 @@ These are **additional** slots on top of the documented vanilla adventure-bag ca
 3. **After every material change, update CONTEXT.md** so it accurately describes the current architecture, implementation state, decisions, dependencies, tests, and remaining work. Keep it concise and actionable.
 4. Use ROADMAP.md as the approved iteration plan. Update its checkboxes and status as work progresses.
 5. Never edit the user's installed game files. Develop as a normal mod under the game's Mods directory and test with a backed-up test save.
+
+## Current implementation
+
+- `Mod/Info.json` — initial ACS mod metadata (GameVersion is provisional and must be checked against the target installation).
+- `Mod/Settings/ThingDef/ASR_StorageRings.xml` — first-pass definitions for the non-functional Storage Ring Base and finished Storage Ring. The minimal item schema still needs in-game validation.
+- `Mod/Scripts/AdventureStorageRings/Capacity.lua` — pure Lua capacity calculation using the approved tier formula.
+- `Tests/CapacityTest.lua` — test script for all tiers and invalid inputs. Run with Lua 5.1+ from the repository root.
+- `DEVELOPMENT_SETUP.md` — exact game files needed to finish API inspection and runtime integration.
+
+The Lua module calculates capacity but is not yet connected to a character or inventory. No Harmony patch or production recipe is included yet; adding guessed method names or unverified production XML would risk breaking game startup.
 
 ## Technical direction
 
