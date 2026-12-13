@@ -7,37 +7,56 @@ This is the working context for coding agents. Read it before browsing the repos
 - **Game:** Amazing Cultivation Simulator (ACS).
 - **Mod:** Adventure Storage Rings.
 - **Repository:** https://github.com/Arctomachine/ACS-AdventureStorageRings
-- **Status:** Research and planning. The empty repository has been initialized with this file and README.md. No implementation code or ROADMAP.md exists yet.
+- **Status:** Planning and technical investigation. README.md, this file and the approved ROADMAP.md are documentation-only. No mod implementation code exists yet.
+- **Approved plan:** seven iterations, detailed in ROADMAP.md. Keep its task checkboxes/status current as work proceeds.
 - **Implementation preference:** native ACS XML/Lua where possible; use Harmony through a supported loader only where native extension points are insufficient.
-- **Important:** do not create ROADMAP.md until the project owner confirms the proposed iteration plan.
+- **Agent rule:** read this file before exploring the repository; update it after each material change.
 
-## 2. User requirement
+## 2. Functional specification
 
-Add craftable storage rings to ACS.
+### Ring concept
 
-- Rings are crafted on the home/sect map.
-- A character equips one ring in a dedicated special storage-ring slot.
-- While that character is on an adventure/RPG map, the ring provides additional item slots for loot collected there.
-- Tier capacity follows `y = 6 * (32 / 3)^((x - 1) / 11)`, where x is integer tier 1–12.
-- Exact endpoints: T1 = 6 and T12 = 64.
-- Proposed integer slot counts use nearest-whole-number rounding:
+- A character equips one finished storage ring in a dedicated special storage-ring slot.
+- The ring grants additional storage slots to that character's adventure/RPG-map inventory only. It has no storage effect outside adventure maps.
+- The ring is a non-combat item. It must not be a normal combat artifact and must not occupy a combat artifact slot.
+- The equipped ring and capacity belong to the individual character, not the selected character, party leader or shared party.
 
-  | Tier | Formula result | Proposed capacity |
-  |---:|---:|---:|
-  | T1 | 6.00 | 6 |
-  | T2 | 7.44 | 7 |
-  | T3 | 9.23 | 9 |
-  | T4 | 11.44 | 11 |
-  | T5 | 14.19 | 14 |
-  | T6 | 17.60 | 18 |
-  | T7 | 21.82 | 22 |
-  | T8 | 27.06 | 27 |
-  | T9 | 33.56 | 34 |
-  | T10 | 41.62 | 42 |
-  | T11 | 51.61 | 52 |
-  | T12 | 64.00 | 64 |
+### Two-stage crafting (owner-approved)
 
-**Unresolved interpretation:** "extra storage slots" may mean the formula is the bonus added to vanilla capacity, or it may mean total capacity. Current vanilla bag capacity is documented as six. Do not choose one interpretation in code without confirmation.
+1. **Stage 1 — Storage Ring Base:** craft an ordinary item at the normal home/sect crafting table. It has normal item properties: tier, quality, material and other modifiers are governed by the base game's ordinary item-crafting system. It is not yet a functional storage ring and grants no storage.
+2. **Stage 2 — Artifact crafting:** use the game's existing **Craft → Artifact** workflow at the Sect Crafting Table with the ring base as input. Reuse normal artifact-crafting success, tier and quality calculations, including relevant crafter properties and bonuses.
+3. **Custom output:** instead of a normal combat-artifact result, produce a finished, non-combat Storage Ring. The final ring should retain the tier and quality achieved by the normal artifact-crafting process. The output conversion must only affect this mod's ring-base input; all unrelated artifact crafts must remain vanilla.
+4. **Activation:** only the finished Storage Ring has the dedicated equip behavior and adventure storage effect. The unfinished base item is just a crafting ingredient.
+
+**Implementation hypothesis:** a narrow Harmony patch around artifact-crafting completion/output is likely needed to substitute the custom non-combat Storage Ring for the normal artifact result, while preserving the game-calculated result and normal failure/success behavior. Exact hook and data transfer are unverified until inspected in the target assemblies. Do not invent method names or patch points.
+
+### Storage capacity
+
+The updated owner-specified formula is:
+
+`y = 2 * 32^((x - 1) / 11)`
+
+- `x` is the final ring's artifact tier, integer 1–12.
+- `y` is the number of **bonus** storage slots.
+- Interpret the result by nearest-integer rounding, with .5 rounded upward (`floor(y + 0.5)`).
+- The documented vanilla adventure bag baseline is 6 slots. Total available slots should be vanilla capacity plus ring bonus, after confirming the baseline in the actual game build.
+- The final artifact/ring tier controls capacity. Stage-1 base-item tier is an input to normal artifact crafting, not the direct capacity key.
+- Quality is inherited from / calculated through normal crafting and should be retained on the final ring. Quality does not currently change storage capacity; capacity is tier-based unless the owner changes this requirement.
+
+| Final tier | Formula result | Bonus slots | Total if vanilla baseline is 6 |
+|---:|---:|---:|---:|
+| T1 | 2.00 | 2 | 8 |
+| T2 | 2.74 | 3 | 9 |
+| T3 | 3.76 | 4 | 10 |
+| T4 | 5.15 | 5 | 11 |
+| T5 | 7.05 | 7 | 13 |
+| T6 | 9.66 | 10 | 16 |
+| T7 | 13.24 | 13 | 19 |
+| T8 | 18.15 | 18 | 24 |
+| T9 | 24.87 | 25 | 31 |
+| T10 | 34.08 | 34 | 40 |
+| T11 | 46.70 | 47 | 53 |
+| T12 | 64.00 | 64 | 70 |
 
 ## 3. Research findings (web research, 13 Dec 2026)
 
@@ -47,6 +66,15 @@ Add craftable storage rings to ACS.
 - XML `ThingDef` supports item definitions, an `Equip` data block, and production-related fields. `ProduceMode` includes `ProduceBuildings` for attaching products to buildings. Exact tags and crafting examples must still be validated against working in-game mod examples and the target game version.
 - Adventure/RPG maps use the RPG map/world system. The map-making reference demonstrates map/world Lua registration and entry via `RPGMapMgr`.
 - ACS mod documentation recommends targeted inspection of `Assembly-CSharp.dll` and `Assembly-CSharp-firstpass.dll` using dnSpy or an equivalent decompiler when APIs are not exposed in text resources.
+
+### Ordinary item crafting and artifact crafting
+
+- The community Artifact Crafting reference describes the existing Sect Crafting Table `Craft → Artifact` workflow. It accepts a broad range of ordinary items as the base, infuses the item with the cultivator's Qi, and has normal success/failure behavior.
+- Normal artifact tier depends on base-item properties / Qi and artifact-crafting tier bonus, including mental state and randomness. Regular crafted artifacts are capped at Tier 12.
+- Artifact quality may inherit the base item's quality and can receive an additional quality bonus from the artifact crafter's relevant properties and product-quality calculation.
+- The wiki identifies game methods such as `XiaoWorld.Thing.InheritDataFromMade()` and `XiaoWorld.ItemThing.SetArtData()` in the tier/crafting references. Treat these as search leads only; verify their presence/signatures in the installed game assemblies.
+- Existing XML documentation distinguishes `FabaoItemData` for Legacy Artifact activation conditions/special abilities from normal item `Equip` data. Do not assume defining `FabaoItemData` automatically creates a non-combat product from ordinary artifact crafting.
+- These documented mechanics make the requested two-stage design conceptually compatible with ACS. The critical unverified piece is substituting a finished custom non-combat ring for the vanilla combat-artifact output without bypassing the game's calculation or altering unrelated crafts.
 
 ### Adventure bag behavior
 
@@ -63,55 +91,78 @@ Add craftable storage rings to ACS.
 
 ### Current technical assessment
 
-- XML can likely define the ring items and home-map recipes, subject to confirming valid definitions.
-- The dedicated special equipment slot and per-character capacity behavior have not been proven achievable through XML or Lua alone.
-- Plan on a Harmony patch for the slot / UI integration and dynamic bag capacity unless assembly inspection reveals a native hook. Treat this as a hypothesis, not a confirmed implementation detail.
-- Exact bag data structures, capacity methods, UI slot-count methods, character identity/persistence hooks and overflow behavior remain unknown.
+- XML can likely define the stage-1 ordinary ring-base item and its home-map recipe. Validate the exact definition and production syntax against working examples in the target game.
+- Native artifact crafting may already accept the base item because it is an ordinary item. Verify filters / eligibility in the installed game.
+- The custom non-combat final output is not demonstrated by XML/Lua documentation. Plan on a narrow Harmony patch that identifies our base item and substitutes the final ring while copying the artifact-crafting result (tier, quality, and any relevant properties). This is a hypothesis pending assembly inspection.
+- A dedicated character equipment slot and dynamic per-character adventure inventory capacity also appear to require code-level integration unless native hooks are found.
+- Exact bag data structures, capacity methods, UI slot-count methods, character identity/persistence hooks, artifact completion hooks and overflow behavior remain unknown.
 
-## 4. Initial implementation hypothesis (not proven)
+## 4. Architecture hypothesis (not proven)
 
 Keep data/content and runtime behavior separate:
 
-1. **XML content:** define T1–T12 ring items, display names/descriptions, tier metadata and home-map crafting recipes.
-2. **Lua integration:** use native Lua for initialization and integration where the public ACS API exposes stable hooks.
-3. **Runtime patch:** use Harmony only for missing functionality, likely the dedicated slot/equip UI and per-character adventure inventory capacity.
-4. **Capacity:** resolve the character's equipped ring tier and apply its capacity only in the intended adventure-map context. Do not conflate capacity with bonus slots until confirmed.
-5. **Persistence:** keep ring equipment associated with the correct character across map transitions and save/load. Prefer native character/save fields; evaluate SpiritVein per-save storage only if needed.
-6. **Inventory safety:** never delete, drop or silently overwrite carried items when the ring is removed, downgraded or replaced. Decide and test a safe overflow policy before implementing capacity reduction.
+1. **XML content:** define a normal stage-1 Storage Ring Base, its ordinary crafting recipe, and the final non-combat Storage Ring item definition if supported.
+2. **Native Lua:** use for initialization and glue where public ACS Lua APIs expose stable hooks.
+3. **Artifact output patch:** narrowly detect artifact crafting with Storage Ring Base as input, let vanilla calculations run, then convert the result into the custom Storage Ring while retaining final tier/quality. Do not alter unrelated artifacts.
+4. **Equipment patch:** add the dedicated special ring slot and equip/unequip behavior, or use an existing item/equipment registration pathway if one is proven to provide the required dedicated slot.
+5. **Adventure inventory patch:** resolve the character's equipped ring and calculate bonus slots using the final ring tier; apply only in the adventure-map context.
+6. **Persistence:** keep ring equipment associated with the correct character across map transitions and save/load. Prefer native character/save fields; evaluate SpiritVein per-save storage only if needed.
+7. **Inventory safety:** never delete, drop or silently overwrite carried items when the ring is removed, downgraded or replaced. Decide and test a safe overflow policy before implementing capacity reduction.
 
 Confirm every hook against actual game assemblies and runtime tests before relying on it.
 
-## 5. Open design decisions
+## 5. Decisions and remaining owner input
 
-Do not silently decide these for the owner:
+Owner-approved decisions:
+- Use the revised 2-to-64 bonus-slot curve.
+- Slots are bonuses on top of vanilla adventure bag capacity (documented baseline six; verify in-game).
+- Use a two-stage craft: normal item crafting creates a non-functional base; standard Artifact Crafting creates a functional non-combat ring.
+- Preserve normal item-crafting tier/quality on the base, and normal artifact-crafting tier/quality/success calculations on the final ring.
+- Only finished rings provide storage and can be equipped.
+- Use seven implementation iterations from ROADMAP.md.
 
-- Do 6–64 mean **bonus slots** or **total bag capacity**?
-- Is exactly one ring allowed per character?
-- Must there be a new visible equip slot, or can an existing accessory slot be repurposed?
-- Are tiers made via 12 independent recipes, sequential upgrades, or both?
-- Which materials, buildings, costs and unlock requirements should recipes use?
-- What happens when a ring is unequipped/replaced and the character has more items than the new capacity?
-- Confirm that the ring has no effect outside adventure maps.
-- Which ACS game build is the release target?
-- Official dependency: SpiritVein only, ModLoaderLite only, or a dual-compatible package?
-- Which license should be used?
+Still open:
+- Final material costs, recipes, and which production building makes the base ring.
+- Exact source/API version and supported ACS build.
+- Overflow behavior if storage capacity is reduced while items are present. Safe default proposal: existing items remain accessible; block further collection into the excess area until the bag returns within capacity, without deleting items.
+- Official loader dependency: SpiritVein only, ModLoaderLite only, or a dual-compatible package. SpiritVein is the current leading candidate pending technical validation.
+- Whether final ring quality has any cosmetic/UI meaning beyond preserving standard quality; it does not currently alter capacity.
+- License.
 
-Temporary assumptions may be used for isolated prototypes only when explicitly labelled.
+Use sensible temporary assumptions only for isolated prototypes and label them.
 
 ## 6. Suggested validation cases
 
-- All 12 ring tiers can be crafted through the agreed home-map recipes.
-- Ring equips and unequips in the intended slot.
+### Stage 1 — ordinary base crafting
+- Base item appears in the normal crafting UI and can be crafted at the intended home-map table.
+- Base item receives normal tier, quality, material and maker-dependent properties.
+- Base item has no equip/storage functionality.
+- Ingredients, output count and production building are correct.
+
+### Stage 2 — artifact crafting
+- Base item is accepted by the normal `Craft → Artifact` workflow.
+- Normal artifact crafting success/failure behavior is preserved.
+- Final ring tier and quality match the game's calculation result for the input and crafter.
+- Result is the custom non-combat Storage Ring, not an ordinary fighting artifact.
+- Result cannot be used as a combat artifact and does not occupy a combat artifact slot.
+- Artifact crafting for every unrelated input remains unchanged.
+- Failed crafting handles the base item exactly as the vanilla process does.
+
+### Equipment and storage
+- Ring equips and unequips in the intended dedicated slot.
 - Equipment follows the correct character, not the selected character or party leader.
-- Capacity is correct for every tier and applies only in adventure maps.
+- Capacity uses final ring tier and follows the rounded table above.
+- Bonus capacity applies only in adventure maps and stacks on the verified vanilla baseline.
 - Characters without rings retain vanilla capacity.
 - Party members can each have different ring tiers.
 - Save/load and home-map ↔ adventure-map transitions preserve ring state.
 - Full-bag collection works without losing items.
-- Unequipping, replacing or downgrading a ring while above the new capacity follows the agreed overflow policy.
-- Mod startup, loader diagnostics and compatibility with common ModLoaderLite mods are checked.
+- Unequipping/replacing a ring while above the new capacity follows the agreed overflow policy.
 
-Use a separate test save and back up saves before testing.
+### Compatibility and release
+- Mod startup, loader diagnostics and compatibility with common ModLoaderLite mods are checked.
+- Test against a clean installation and a backed-up test save.
+- No installed game files are modified.
 
 ## 7. Reference material
 
@@ -120,6 +171,9 @@ Use a separate test save and back up saves before testing.
 - ThingDef and item reference: https://github.com/iguanacore/acs-modding-guide-iguana/blob/main/information/Things%28ThingDef%29.md
 - Harmony patching guide: https://github.com/iguanacore/acs-modding-guide-iguana/blob/main/information/Harmony_Patching.md
 - ACS map-making / RPG-world guide: https://github.com/iguanacore/acs-modding-guide-iguana/blob/main/information/translated_resources/Map_Making.md
+- Artifact Crafting mechanics: https://amazing-cultivation-simulator.fandom.com/wiki/Artifact_Crafting
+- Artifact tier reference: https://amazing-cultivation-simulator.fandom.com/wiki/Tier
+- Item quality reference: https://amazing-cultivation-simulator.fandom.com/wiki/Quality
 - SpiritVein Loader: https://www.nexusmods.com/amazingcultivationsimulator/mods/46
 - Adventure Map - Extra: https://www.nexusmods.com/amazingcultivationsimulator/mods/49
 
@@ -131,5 +185,5 @@ Use a separate test save and back up saves before testing.
 - Keep XML/Lua as the default content layer; add C# patches only where required.
 - Do not copy proprietary assets or another mod's source code without permission.
 - After every material change, update this file with the current state, architecture, decisions, dependencies, tests and remaining risks.
-- Keep README.md as the user-facing overview; keep detailed working context here.
-- Do not create ROADMAP.md until the owner confirms the iteration plan.
+- Keep README.md as the user-facing overview; keep ROADMAP.md as the approved executable project plan.
+- Update ROADMAP.md checkboxes/status as iterations progress.
