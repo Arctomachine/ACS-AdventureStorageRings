@@ -1,30 +1,26 @@
 # Project Context — ACS Adventure Storage Rings
 
-This file is the working context for coding agents. Read it before browsing the repository or making changes. Update it after every material change.
+This is the working context for coding agents. Read it before browsing the repository or making changes. Update it after every material change.
 
-## 1. Project identity
+## 1. Project identity and status
 
 - **Game:** Amazing Cultivation Simulator (ACS).
-- **Mod name:** Adventure Storage Rings.
+- **Mod:** Adventure Storage Rings.
 - **Repository:** https://github.com/Arctomachine/ACS-AdventureStorageRings
-- **Current state:** Planning and technical research only; no mod implementation has been added.
-- **Primary preference:** Native ACS XML/Lua where possible. Use ModLoaderLite or SpiritVein Loader only where native extension points are insufficient.
+- **Status:** Research and planning. The empty repository has been initialized with this file and README.md. No implementation code or ROADMAP.md exists yet.
+- **Implementation preference:** native ACS XML/Lua where possible; use Harmony through a supported loader only where native extension points are insufficient.
+- **Important:** do not create ROADMAP.md until the project owner confirms the proposed iteration plan.
 
 ## 2. User requirement
 
 Add craftable storage rings to ACS.
 
 - Rings are crafted on the home/sect map.
-- A character equips a ring in a dedicated special storage-ring slot.
-- When that character enters an adventure/RPG map, their ring supplies additional inventory slots for items collected on that map.
-- Capacity scales by ring tier from T1 to T12, following:
-
-  y = 6 * (32 / 3)^((x - 1) / 11)
-
-  where x is the integer tier (1–12).
-
-- Endpoint values are exact: T1 = 6; T12 = 64.
-- Proposed integer slot counts, rounded to the nearest whole slot:
+- A character equips one ring in a dedicated special storage-ring slot.
+- While that character is on an adventure/RPG map, the ring provides additional item slots for loot collected there.
+- Tier capacity follows `y = 6 * (32 / 3)^((x - 1) / 11)`, where x is integer tier 1–12.
+- Exact endpoints: T1 = 6 and T12 = 64.
+- Proposed integer slot counts use nearest-whole-number rounding:
 
   | Tier | Formula result | Proposed capacity |
   |---:|---:|---:|
@@ -41,82 +37,87 @@ Add craftable storage rings to ACS.
   | T11 | 51.61 | 52 |
   | T12 | 64.00 | 64 |
 
-**Important unresolved interpretation:** the user described these as "extra storage slots", but has not yet clarified whether the formula gives the ring's bonus slots (added on top of the vanilla six) or the total adventure inventory capacity. Do not bake either interpretation into code until confirmed.
+**Unresolved interpretation:** "extra storage slots" may mean the formula is the bonus added to vanilla capacity, or it may mean total capacity. Current vanilla bag capacity is documented as six. Do not choose one interpretation in code without confirmation.
 
-## 3. Confirmed ACS modding facts
+## 3. Research findings (web research, 13 Dec 2026)
 
-### Native mod structure and content
+### Native modding
 
-- ACS mods are installed as subdirectories under the game's Mods directory and have an Info.json.
-- ACS loads XML definitions from the mod's matching Settings hierarchy and Lua scripts from Scripts. Follow the base game's directory structure and use unique names/IDs to reduce collisions.
-- The ACS community guide documents item definitions through ThingDef, including Item data and an Equip data block.
-- The same guide documents ProduceMode / ProduceBuildings for attaching item recipes to production buildings.
-- This is enough to start with XML-defined ring items and recipe definitions, subject to validating the exact tags against in-game examples and the target game version.
+- The ACS modding guide describes the main install folders: game assemblies/assets under `Amazing Cultivation Simulator_Data`, local mods under `Mods`, Lua under `Scripts`, and definitions under `Settings`.
+- XML `ThingDef` supports item definitions, an `Equip` data block, and production-related fields. `ProduceMode` includes `ProduceBuildings` for attaching products to buildings. Exact tags and crafting examples must still be validated against working in-game mod examples and the target game version.
+- Adventure/RPG maps use the RPG map/world system. The map-making reference demonstrates map/world Lua registration and entry via `RPGMapMgr`.
+- ACS mod documentation recommends targeted inspection of `Assembly-CSharp.dll` and `Assembly-CSharp-firstpass.dll` using dnSpy or an equivalent decompiler when APIs are not exposed in text resources.
 
-### Adventure maps and bag capacity
+### Adventure bag behavior
 
-- ACS adventure maps are handled through the RPG map/world system. The community map-making guide demonstrates registering RPG maps/worlds and entering a world using RPGMapMgr.
-- Vanilla adventure-map bags are described as having 6 slots in the currently documented mod reference.
-- The Nexus mod **Adventure Map - Extra** advertises 21 adventure-map bag slots instead of 6, with a SpiritVein Loader dependency. This is evidence that the bag-capacity behavior can be extended with code patches; it does not establish that the same hook supports per-character dynamic capacity.
-- We have not yet identified the exact bag data structure, UI slot-count method, or inventory capacity method in the target ACS assemblies.
+- The community reference and a current Nexus mod describe vanilla adventure-map bag capacity as 6 slots.
+- Nexus mod **Adventure Map - Extra** (uploaded/updated 31 Oct 2026) advertises 21 adventure-map bag slots instead of 6, alongside other adventure-map changes. It requires SpiritVein Loader and Mod Menu.
+- This demonstrates that bag capacity can be extended in a released mod, but does **not** establish that the same hook supports per-character dynamic capacity. Do not copy its source or assets; use it only as a behavioral reference.
 
 ### Harmony and loader options
 
-- The ACS Harmony guide describes patching game methods with Harmony and documents a ModLoaderLite integration path.
-- **SpiritVein Loader** is a C# mod loader based on ModLoaderLite, distributed as a separate loader rather than a replacement. Its Nexus page (version 1.2, updated 21 Nov 2026) says it includes Harmony 2.2.1, applies patches from a manifest, provides per-save data storage, and reports patch conflicts. It can coexist with ModLoaderLite.
-- SpiritVein is the leading candidate for new C# patches, but validate its current bundled README, manifest format, target runtime, and API before building against it.
+- The ACS Harmony guide describes game patching with Harmony and documents both ModLoaderLite integration and custom Lua-driven assembly loading. Its documented example targets .NET Framework 3.5 / Unity 3.5; verify the target game runtime before creating a project.
+- **SpiritVein Loader 1.2** (Nexus page last updated 21 Nov 2026) is based on ModLoaderLite but runs alongside it as a separate loader. Its published description says it provides a `SpiritVein.json` manifest, load-order rules, bundled Harmony 2.2.1, per-save data storage, patch diagnostics, and independent patch failure handling.
+- SpiritVein is the leading candidate for new C# patches, subject to inspecting its installed README, manifest format, API and runtime. Existing ModLoaderLite mods should remain usable with both loaders enabled, according to its published description.
 - Do not assume ModLoaderLite and SpiritVein have identical APIs or patch semantics.
-- Do not hard-code guessed ACS class or method names. Inspect Assembly-CSharp.dll, Assembly-CSharp-firstpass.dll, and relevant UI/managed assemblies from the actual installed game version (dnSpy or an equivalent decompiler is documented by the ACS guide).
 
-## 4. Initial implementation hypothesis (not yet proven)
+### Current technical assessment
 
-Keep data/content and hard-coded game behavior separate:
+- XML can likely define the ring items and home-map recipes, subject to confirming valid definitions.
+- The dedicated special equipment slot and per-character capacity behavior have not been proven achievable through XML or Lua alone.
+- Plan on a Harmony patch for the slot / UI integration and dynamic bag capacity unless assembly inspection reveals a native hook. Treat this as a hypothesis, not a confirmed implementation detail.
+- Exact bag data structures, capacity methods, UI slot-count methods, character identity/persistence hooks and overflow behavior remain unknown.
 
-1. **XML content layer:** define T1–T12 ring items, names/descriptions, item categories/equipment metadata, and home-map crafting recipes.
-2. **Native Lua layer:** use for initialization and integration where the public ACS Lua API provides stable access.
-3. **Harmony layer:** likely needed to add a true dedicated equip slot, expose equip/unequip UI behavior, persist which ring is equipped by which character, and/or adjust adventure bag capacity dynamically.
-4. **Capacity calculation:** resolve the character's equipped ring tier and calculate the effective slot count only while that character is in an adventure map. The final interpretation (bonus vs total capacity) remains pending.
-5. **Persistence:** ring equipment must remain attached to the correct character across map transitions and save/load. Evaluate normal ACS character/save fields first; use loader per-save data only if that is the correct persistence layer.
-6. **Inventory safety:** never delete, drop, or silently overwrite carried items when a ring is removed, downgraded, or replaced. Determine a safe overflow policy before implementing a dynamic capacity reduction.
+## 4. Initial implementation hypothesis (not proven)
 
-These are design hypotheses, not confirmed implementation details. Confirm all hook points from actual game assemblies and runtime tests.
+Keep data/content and runtime behavior separate:
+
+1. **XML content:** define T1–T12 ring items, display names/descriptions, tier metadata and home-map crafting recipes.
+2. **Lua integration:** use native Lua for initialization and integration where the public ACS API exposes stable hooks.
+3. **Runtime patch:** use Harmony only for missing functionality, likely the dedicated slot/equip UI and per-character adventure inventory capacity.
+4. **Capacity:** resolve the character's equipped ring tier and apply its capacity only in the intended adventure-map context. Do not conflate capacity with bonus slots until confirmed.
+5. **Persistence:** keep ring equipment associated with the correct character across map transitions and save/load. Prefer native character/save fields; evaluate SpiritVein per-save storage only if needed.
+6. **Inventory safety:** never delete, drop or silently overwrite carried items when the ring is removed, downgraded or replaced. Decide and test a safe overflow policy before implementing capacity reduction.
+
+Confirm every hook against actual game assemblies and runtime tests before relying on it.
 
 ## 5. Open design decisions
 
-Do not silently decide these on behalf of the project owner:
+Do not silently decide these for the owner:
 
-- Do 6–64 mean **extra slots** or **total bag slots**?
-- Is one ring equipped per character, with exactly one dedicated slot?
-- Does the ring need a new visible slot in the character equipment UI, or can an existing accessory slot be repurposed?
-- How are tiers obtained: 12 independent recipes, crafting/upgrading from the previous tier, or both?
-- Which materials, production buildings, costs, and unlock requirements should recipes use?
-- What should happen if a character unequips a ring while carrying more items than the resulting capacity?
-- What should happen to the ring while the character is on the home map (no capacity effect, as currently implied)?
-- Which ACS game version/build is the release target?
-- Which loader should be the official dependency: SpiritVein, ModLoaderLite, or a dual-compatible package?
+- Do 6–64 mean **bonus slots** or **total bag capacity**?
+- Is exactly one ring allowed per character?
+- Must there be a new visible equip slot, or can an existing accessory slot be repurposed?
+- Are tiers made via 12 independent recipes, sequential upgrades, or both?
+- Which materials, buildings, costs and unlock requirements should recipes use?
+- What happens when a ring is unequipped/replaced and the character has more items than the new capacity?
+- Confirm that the ring has no effect outside adventure maps.
+- Which ACS game build is the release target?
+- Official dependency: SpiritVein only, ModLoaderLite only, or a dual-compatible package?
 - Which license should be used?
 
-Use sensible temporary assumptions only for isolated prototypes and label them clearly.
+Temporary assumptions may be used for isolated prototypes only when explicitly labelled.
 
 ## 6. Suggested validation cases
 
-- All 12 ring tiers can be crafted through their intended home-map recipes.
-- A ring can be equipped and unequipped in the intended special slot.
-- Ring ownership/equipment follows the correct character, not the currently selected character or party leader.
-- Capacity is correct for every tier and changes only in the intended adventure-map context.
-- Characters with no ring retain the agreed baseline capacity.
-- Party members can carry different ring tiers simultaneously.
+- All 12 ring tiers can be crafted through the agreed home-map recipes.
+- Ring equips and unequips in the intended slot.
+- Equipment follows the correct character, not the selected character or party leader.
+- Capacity is correct for every tier and applies only in adventure maps.
+- Characters without rings retain vanilla capacity.
+- Party members can each have different ring tiers.
 - Save/load and home-map ↔ adventure-map transitions preserve ring state.
-- Full-bag collection behaves safely and does not lose items.
-- Unequipping, replacing, or downgrading a ring while the bag is above the new capacity follows the agreed overflow policy.
-- Mod startup, loader diagnostics, and compatibility with common ModLoaderLite mods are checked.
+- Full-bag collection works without losing items.
+- Unequipping, replacing or downgrading a ring while above the new capacity follows the agreed overflow policy.
+- Mod startup, loader diagnostics and compatibility with common ModLoaderLite mods are checked.
 
 Use a separate test save and back up saves before testing.
 
 ## 7. Reference material
 
 - ACS modding guide: https://github.com/iguanacore/acs-modding-guide-iguana
-- ThingDef/item reference: https://github.com/iguanacore/acs-modding-guide-iguana/blob/main/information/Things%28ThingDef%29.md
+- Guide overview / mod folder layout: https://github.com/iguanacore/acs-modding-guide-iguana/blob/main/Readme.md
+- ThingDef and item reference: https://github.com/iguanacore/acs-modding-guide-iguana/blob/main/information/Things%28ThingDef%29.md
 - Harmony patching guide: https://github.com/iguanacore/acs-modding-guide-iguana/blob/main/information/Harmony_Patching.md
 - ACS map-making / RPG-world guide: https://github.com/iguanacore/acs-modding-guide-iguana/blob/main/information/translated_resources/Map_Making.md
 - SpiritVein Loader: https://www.nexusmods.com/amazingcultivationsimulator/mods/46
@@ -126,9 +127,9 @@ Use a separate test save and back up saves before testing.
 
 - Read this file before exploring the repository.
 - Prefer targeted inspection over whole-repository scans.
-- Verify API and game-version assumptions against the actual installed assemblies and test environment.
+- Verify API and game-version assumptions against installed assemblies and test environment.
 - Keep XML/Lua as the default content layer; add C# patches only where required.
 - Do not copy proprietary assets or another mod's source code without permission.
-- After every material change, update this file with the new state, confirmed decisions, modified architecture, dependencies, tests run, and remaining risks.
+- After every material change, update this file with the current state, architecture, decisions, dependencies, tests and remaining risks.
 - Keep README.md as the user-facing overview; keep detailed working context here.
-- Do not create ROADMAP.md until the user confirms the iteration plan.
+- Do not create ROADMAP.md until the owner confirms the iteration plan.
