@@ -2,6 +2,8 @@
 
 This is the approved implementation plan. Work through the iterations in order unless a dependency or technical discovery requires a documented change. Before coding, read [CONTEXT.md](CONTEXT.md). After each material change, update CONTEXT.md and keep the status/checklists in this file current.
 
+**Implementation update (13 Dec 2026):** The repository now contains initial mod metadata, draft base/final item definitions, a Lua tier-capacity helper, a capacity test script, and DEVELOPMENT_SETUP.md. The capacity values and XML well-formedness were checked independently. The Lua script has not run in this environment (no Lua interpreter), and the XML has not been loaded in ACS. Game-specific recipes and Harmony hooks remain blocked on inspection of the target ACS assemblies and example mod files.
+
 ## Product specification
 
 ### Player-facing flow
@@ -105,8 +107,8 @@ The ring grants bonus slots using:
 **Goal:** create a clean mod project and add the unfinished base item using normal item crafting.
 
 ### 1.1 Create the mod skeleton
-- [ ] Add the ACS `Info.json` with a unique internal mod ID, display name, author metadata and version.
-- [ ] Create only the required `Settings` and `Scripts` paths, following the game's directory conventions.
+- [x] Add the initial ACS `Info.json` with a unique internal mod ID, display name, author metadata and version (GameVersion still provisional).
+- [x] Create the initial `Settings/ThingDef` and `Scripts/AdventureStorageRings` paths, following the game's directory conventions.
 - [ ] Create the source project for Harmony patches only if Iteration 0 confirms they are required.
 - [ ] Add the selected loader manifest/configuration and dependency metadata.
 - [ ] Add a minimal Lua entry point only if the proven integration requires it.
@@ -222,8 +224,8 @@ The ring grants bonus slots using:
 **Goal:** apply the finished ring's bonus slots to its owner in adventure maps only.
 
 ### 4.1 Centralize the capacity model
-- [ ] Implement one function/configuration that maps final ring tier 1–12 to the rounded bonus-slot table in this roadmap.
-- [ ] Use integer rounding equivalent to `floor(y + 0.5)`.
+- [x] Implement one Lua function that maps final ring tier 1–12 to the rounded bonus-slot table in this roadmap (calculation helper only; not connected to game inventory yet).
+- [x] Use integer rounding equivalent to `floor(y + 0.5)`.
 - [ ] Read the tier from the finished Storage Ring, not the Stage-1 base.
 - [ ] Determine the vanilla bag baseline from the target game build and document the result.
 - [ ] Calculate total capacity as vanilla baseline plus ring bonus.
@@ -352,7 +354,10 @@ The ring grants bonus slots using:
 ## Current status
 
 - [x] Iteration plan approved by project owner.
-- [ ] Iteration 0 — Technical investigation and proof of feasibility.
+- [x] Initial mod metadata and directory scaffold committed.
+- [x] Draft base/final ring ThingDefs added (pending ACS load validation).
+- [x] Pure Lua capacity calculation added; 12 outputs independently checked.
+- [ ] Iteration 0 — Technical investigation and proof of feasibility (blocked on target ACS binaries and example mod files).
 - [ ] Iteration 1 — Mod foundation and Stage-1 Storage Ring Base.
 - [ ] Iteration 2 — Stage-2 Artifact Crafting and custom non-combat output.
 - [ ] Iteration 3 — Dedicated equipment slot and character persistence.
