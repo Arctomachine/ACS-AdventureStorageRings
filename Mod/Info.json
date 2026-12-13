@@ -1,0 +1,9 @@
+{
+  "Name": "AdventureStorageRings",
+  "DisplayName": "Adventure Storage Rings",
+  "GameVersion": 1.177,
+  "Version": 0.1,
+  "Desc": "Two-stage craftable storage rings that add adventure-map inventory slots.",
+  "Author": "Arctomachine",
+  "IncreasedDesc": "Initial development scaffold"
+}
