@@ -34,12 +34,6 @@ namespace AdventureStorageRings.Patches
             }
         }
 
-        private static void Prefix(object[] __args)
-        {
-            if (__args != null && __args.Length > 0 && Runtime.IsStorageRingBase(__args[0]))
-                Runtime.BeginArtifactConversion();
-        }
-
         private static void Postfix(object[] __args, object __result)
         {
             if (__args == null || __args.Length == 0)
