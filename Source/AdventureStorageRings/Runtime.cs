@@ -9,7 +9,7 @@ namespace AdventureStorageRings
     {
         internal const string BaseDefName = "ASR_StorageRingBase";
         internal const string RingDefName = "ASR_StorageRing";
-        internal const int StorageRingSlot = 3001;
+        internal const int StorageRingSlot = 9;
         internal const int VanillaAdventureSlots = 15;
         internal const int MinTier = 1;
         internal const int MaxTier = 12;
@@ -259,7 +259,7 @@ namespace AdventureStorageRings
             IDictionary dictionary = map as IDictionary;
 
             // NpcEquipData.m_mapEquips is Dictionary<int, ItemThing> in ACS 1.268.
-            // Panel_Equpt.bnts, separately, is keyed by g_emEquipType.
+            // Slot 9 is unused by vanilla (Horse is 8; extra artifact slots begin at 80).
             if (dictionary == null || !dictionary.Contains(StorageRingSlot))
                 return null;
 
@@ -413,6 +413,7 @@ namespace AdventureStorageRings
 
         internal static int GetBagDisplayCount()
         {
+            EnsureBagAllocated(ActiveCapacity);
             Array bags = GetBagArray();
             if (bags == null)
                 return ActiveCapacity;
@@ -506,12 +507,6 @@ namespace AdventureStorageRings
             {
                 Log("ERROR: Artifact output conversion failed: " + exception);
             }
-        }
-
-        internal static void RefreshEquipmentPanel(object npc)
-        {
-            // Native NpcEquipData.EquipItem emits the normal equipment event. The
-            // existing Panel_Equpt.UpdateDate path refreshes the button dictionary.
         }
 
         internal static void Log(string message)
