@@ -36,7 +36,7 @@ The Mod/Assemblies directory is retained by .gitkeep. The generated DLL is ignor
 
 - ACS 1.268 metadata and two item ThingDefs: unfinished Storage Ring Base and finished Storage Ring.
 - Provisional normal Stage-1 BeMade / ProduceMode recipe.
-- Lua bootstrap that loads the C# patch assembly.
+- Root `Scripts/main.lua` loader entry plus nested Lua bootstrap that loads the C# patch assembly.
 - A Harmony postfix on vanilla ThingMgr.AddFaBao(...) that converts only output created from ASR_StorageRingBase.
 - Suppression of combat special abilities and God-artifact registration for the finished ring.
 - A dedicated equipment slot (enum value 3001) exposed through the native Panel_Equpt equipment UI.
