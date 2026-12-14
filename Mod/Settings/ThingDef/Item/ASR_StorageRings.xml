@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ThingDefs>
+  <List>
+    <!--
+      Stage 1. Normal crafted item, not equipable and has no storage effect.
+      Recipe values are provisional. Confirm Building_HandcraftStation against
+      the target 1.268 Settings/ThingDef/Building/Building_Production.xml.
+    -->
+    <ThingDef Type="Item" Name="ASR_StorageRingBase">
+      <ThingName>Storage Ring Base</ThingName>
+      <Desc>An unfinished storage ring base. It has no storage effect until refined through Artifact Crafting.</Desc>
+      <SelectAble>1</SelectAble>
+      <VisualAble>1</VisualAble>
+      <Rate>1</Rate>
+      <MaxStack>1</MaxStack>
+      <Item>
+        <Kind>Material</Kind>
+        <Lable>Other</Lable>
+        <NotRandom>1</NotRandom>
+        <BeMade>
+          <NeedUnlock>0</NeedUnlock>
+          <WorkToMake>200</WorkToMake>
+          <Quality>1</Quality>
+          <StuffCategories>
+            <li>Metal</li>
+          </StuffCategories>
+          <CostStuffCount>2</CostStuffCount>
+        </BeMade>
+      </Item>
+      <ProduceMode>
+        <InitialUnlock>1</InitialUnlock>
+        <ProduceBuildings>
+          <li Building="Building_HandcraftStation" Count="1" />
+        </ProduceBuildings>
+      </ProduceMode>
+    </ThingDef>
+
+    <!--
+      Stage 2. The normal artifact pipeline creates this definition instead
+      of a combat artifact when ASR_StorageRingBase is the input item.
+    -->
+    <ThingDef Type="Item" Name="ASR_StorageRing">
+      <ThingName>Storage Ring</ThingName>
+      <Desc>A finished storage ring. When equipped, it grants additional item slots to its owner's adventure-map inventory.</Desc>
+      <SelectAble>1</SelectAble>
+      <VisualAble>1</VisualAble>
+      <Rate>1</Rate>
+      <MaxStack>1</MaxStack>
+      <Item>
+        <Kind>Equipment</Kind>
+        <Lable>Other</Lable>
+        <NotRandom>1</NotRandom>
+        <Equip />
+      </Item>
+    </ThingDef>
+  </List>
+</ThingDefs>
