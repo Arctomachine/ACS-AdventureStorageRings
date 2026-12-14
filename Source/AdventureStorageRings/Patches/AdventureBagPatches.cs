@@ -198,51 +198,52 @@ namespace AdventureStorageRings.Patches
             }
             catch (Exception exception)
             {
-                Runtime.Log("Skipping patch because its ACS 1.268 target could not be resolved: " + exception);
+                Runtime.Log("Skipping PickBagThing capacity patch: " + exception);
                 return false;
             }
         }
 
-        private static void Prefix()
+        // PickBagThing uses RPGMapMgr.bags.Length as its loop bound. Temporarily
+        // expose only the active prefix of the array to the vanilla method. This
+        // avoids a brittle IL transpiler and ensures that a previously expanded
+        // backing array cannot increase collection capacity after a ring is
+        // removed. Finalizer copies any changes back and restores the full array,
+        // leaving occupied overflow slots intact and removable.
+        private static void Prefix(object __instance, out Array __state)
         {
+            __state = null;
             Runtime.EnsureBagAllocated(Runtime.ActiveCapacity);
+
+            Array original = Runtime.GetMember(__instance, "bags") as Array;
+            if (original == null || original.Length <= Runtime.ActiveCapacity)
+                return;
+
+            Type elementType = original.GetType().GetElementType();
+            Array activeView = Array.CreateInstance(elementType, Runtime.ActiveCapacity);
+            Array.Copy(original, activeView, Runtime.ActiveCapacity);
+
+            if (Runtime.SetMember(__instance, "bags", activeView))
+                __state = original;
+            else
+                Runtime.Log("ERROR: Could not install active adventure-bag view.");
         }
 
-        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        private static Exception Finalizer(object __instance, Array __state, Exception __exception)
         {
-            List<CodeInstruction> source = new List<CodeInstruction>(instructions);
-            Type mapType = Runtime.FindType("XiaWorld.RPGMapMgr");
-            MethodInfo instanceGetter = AccessTools.PropertyGetter(mapType, "Instance");
-            FieldInfo bagsField = AccessTools.Field(mapType, "bags");
-            MethodInfo getCapacity = AccessTools.Method(typeof(Runtime), "GetActiveBagCapacity");
-            int replacements = 0;
-            int i;
-
-            for (i = 0; i < source.Count; i++)
+            if (__state != null)
             {
-                if (i + 3 < source.Count &&
-                    source[i].opcode == OpCodes.Call &&
-                    source[i].operand == instanceGetter &&
-                    source[i + 1].opcode == OpCodes.Ldfld &&
-                    source[i + 1].operand == bagsField &&
-                    source[i + 2].opcode == OpCodes.Ldlen &&
-                    source[i + 3].opcode == OpCodes.Conv_I4)
+                Array activeView = Runtime.GetMember(__instance, "bags") as Array;
+                if (activeView != null)
                 {
-                    yield return new CodeInstruction(OpCodes.Call, getCapacity);
-                    i += 3;
-                    replacements++;
+                    int copyCount = Math.Min(activeView.Length, __state.Length);
+                    Array.Copy(activeView, __state, copyCount);
                 }
-                else
-                {
-                    yield return source[i];
-                }
+
+                if (!Runtime.SetMember(__instance, "bags", __state))
+                    Runtime.Log("ERROR: Could not restore the full adventure-bag array.");
             }
 
-            if (replacements != 1)
-                Runtime.Log("WARNING: PickBagThing transpiler expected one array-length check, replaced " +
-                    replacements + ".");
-            else
-                Runtime.Log("Patched PickBagThing to use active expedition capacity.");
+            return __exception;
         }
     }
 
