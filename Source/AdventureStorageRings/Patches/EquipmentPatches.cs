@@ -11,7 +11,11 @@ namespace AdventureStorageRings.Patches
         private static MethodBase TargetMethod()
         {
             Type type = Runtime.FindType("XiaWorld.ItemThing");
-            return AccessTools.Method(type, "CheckCanUse");
+            Type npcType = Runtime.FindType("XiaWorld.Npc");
+            if (type == null || npcType == null)
+                return null;
+
+            return AccessTools.Method(type, "CheckCanUse", new Type[] { npcType });
         }
 
         private static bool Prefix(object __instance, ref bool __result)
