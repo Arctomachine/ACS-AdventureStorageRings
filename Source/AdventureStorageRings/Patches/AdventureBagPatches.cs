@@ -125,6 +125,11 @@ namespace AdventureStorageRings.Patches
             return AccessTools.Method(type, "PickBagThing", new Type[] { itemType });
         }
 
+        private static void Prefix()
+        {
+            Runtime.EnsureBagAllocated(Runtime.ActiveCapacity);
+        }
+
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {
             List<CodeInstruction> source = new List<CodeInstruction>(instructions);
