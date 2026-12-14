@@ -23,11 +23,6 @@ namespace AdventureStorageRings
             get { return convertingStorageRingArtifact; }
         }
 
-        internal static void BeginArtifactConversion()
-        {
-            convertingStorageRingArtifact = true;
-        }
-
         internal static void EndArtifactConversion()
         {
             convertingStorageRingArtifact = false;
