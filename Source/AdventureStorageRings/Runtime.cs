@@ -13,12 +13,18 @@ namespace AdventureStorageRings
         internal const int VanillaAdventureSlots = 15;
         internal const int MinTier = 1;
         internal const int MaxTier = 12;
+        internal const int MaxPartyMembers = 12;
 
         private static int activeCapacity = VanillaAdventureSlots;
 
         internal static int ActiveCapacity
         {
-            get { return activeCapacity < VanillaAdventureSlots ? VanillaAdventureSlots : activeCapacity; }
+            get
+            {
+                return activeCapacity < VanillaAdventureSlots
+                    ? VanillaAdventureSlots
+                    : activeCapacity;
+            }
         }
 
         internal static Type FindType(string fullName)
@@ -32,16 +38,16 @@ namespace AdventureStorageRings
                 return null;
 
             Type type = target.GetType();
-            FieldInfo field = AccessTools.Field(type, name);
-            if (field != null)
-                return field.GetValue(target);
-
             PropertyInfo property = AccessTools.Property(type, name);
             if (property != null)
                 return property.GetValue(target, null);
 
+            FieldInfo field = AccessTools.Field(type, name);
+            if (field != null)
+                return field.GetValue(target);
+
             MethodInfo getter = AccessTools.Method(type, "get_" + name);
-            if (getter != null)
+            if (getter != null && getter.GetParameters().Length == 0)
                 return getter.Invoke(target, null);
 
             return null;
@@ -52,16 +58,16 @@ namespace AdventureStorageRings
             if (type == null)
                 return null;
 
-            FieldInfo field = AccessTools.Field(type, name);
-            if (field != null)
-                return field.GetValue(null);
-
             PropertyInfo property = AccessTools.Property(type, name);
             if (property != null)
                 return property.GetValue(null, null);
 
+            FieldInfo field = AccessTools.Field(type, name);
+            if (field != null && field.IsStatic)
+                return field.GetValue(null);
+
             MethodInfo getter = AccessTools.Method(type, "get_" + name);
-            if (getter != null)
+            if (getter != null && getter.IsStatic && getter.GetParameters().Length == 0)
                 return getter.Invoke(null, null);
 
             return null;
@@ -95,7 +101,7 @@ namespace AdventureStorageRings
             if (target == null)
                 return null;
 
-            MethodInfo method = FindMethod(target.GetType(), name, args == null ? 0 : args.Length);
+            MethodInfo method = FindMethod(target.GetType(), name, args);
             if (method == null)
                 return null;
 
@@ -107,21 +113,51 @@ namespace AdventureStorageRings
             if (type == null)
                 return null;
 
-            MethodInfo method = FindMethod(type, name, args == null ? 0 : args.Length);
-            if (method == null)
+            MethodInfo method = FindMethod(type, name, args);
+            if (method == null || !method.IsStatic)
                 return null;
 
             return method.Invoke(null, args);
         }
 
-        private static MethodInfo FindMethod(Type type, string name, int argumentCount)
+        private static MethodInfo FindMethod(Type type, string name, object[] args)
         {
+            if (type == null)
+                return null;
+
             MethodInfo[] methods = type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic |
                 BindingFlags.Instance | BindingFlags.Static);
             int i;
             for (i = 0; i < methods.Length; i++)
             {
-                if (methods[i].Name == name && methods[i].GetParameters().Length == argumentCount)
+                if (methods[i].Name != name)
+                    continue;
+
+                ParameterInfo[] parameters = methods[i].GetParameters();
+                if (parameters.Length != (args == null ? 0 : args.Length))
+                    continue;
+
+                bool compatible = true;
+                int p;
+                for (p = 0; p < parameters.Length; p++)
+                {
+                    if (args[p] == null)
+                    {
+                        if (parameters[p].ParameterType.IsValueType &&
+                            Nullable.GetUnderlyingType(parameters[p].ParameterType) == null)
+                        {
+                            compatible = false;
+                            break;
+                        }
+                    }
+                    else if (!parameters[p].ParameterType.IsInstanceOfType(args[p]))
+                    {
+                        compatible = false;
+                        break;
+                    }
+                }
+
+                if (compatible)
                     return methods[i];
             }
 
@@ -196,15 +232,26 @@ namespace AdventureStorageRings
             return (int)Math.Floor(raw + 0.5);
         }
 
+        internal static object GetStorageRingSlotKey()
+        {
+            Type slotType = FindType("XiaWorld.g_emEquipType");
+            if (slotType == null || !slotType.IsEnum)
+                return null;
+
+            return Enum.ToObject(slotType, StorageRingSlot);
+        }
+
         internal static object GetEquippedRing(object npc)
         {
             object equip = GetMember(npc, "Equip");
             object map = GetMember(equip, "m_mapEquips");
             IDictionary dictionary = map as IDictionary;
-            if (dictionary == null || !dictionary.Contains(StorageRingSlot))
+            object key = GetStorageRingSlotKey();
+
+            if (dictionary == null || key == null || !dictionary.Contains(key))
                 return null;
 
-            return dictionary[StorageRingSlot];
+            return dictionary[key];
         }
 
         internal static int GetNpcRingBonus(object npc)
@@ -218,8 +265,15 @@ namespace AdventureStorageRings
                 return 0;
 
             int total = 0;
+            int members = 0;
             foreach (object npc in npcs)
+            {
+                if (members >= MaxPartyMembers)
+                    break;
+
                 total += GetNpcRingBonus(npc);
+                members++;
+            }
 
             return total;
         }
@@ -255,15 +309,18 @@ namespace AdventureStorageRings
 
         internal static void ResetActiveCapacity()
         {
+            // Intentionally do not shrink bags. Existing over-capacity items must
+            // remain visible and removable after a ring is removed or a trip ends.
             activeCapacity = VanillaAdventureSlots;
         }
 
         internal static void EnsureBagAllocated(int required)
         {
+            int maximum = VanillaAdventureSlots + MaxPartyMembers * 64;
             if (required < VanillaAdventureSlots)
                 required = VanillaAdventureSlots;
-            if (required > VanillaAdventureSlots + 12 * 64)
-                required = VanillaAdventureSlots + 12 * 64;
+            if (required > maximum)
+                required = maximum;
 
             object manager = GetRpgManager();
             if (manager == null)
@@ -276,11 +333,15 @@ namespace AdventureStorageRings
             Type elementType = oldArray.GetType().GetElementType();
             Array newArray = Array.CreateInstance(elementType, required);
             Array.Copy(oldArray, newArray, oldArray.Length);
-            SetMember(manager, "bags", newArray);
+
+            if (!SetMember(manager, "bags", newArray))
+                Log("ERROR: Could not replace RPGMapMgr.bags with expanded array.");
         }
 
         internal static void EnsureBagCanLoadSavedItems()
         {
+            RefreshFromCurrentExpedition();
+
             Type mapType = FindType("XiaWorld.RPGMapMgr");
             object rpgNow = GetStaticMember(mapType, "RPGNow");
             object packs = GetMember(rpgNow, "itemPacks");
@@ -294,8 +355,7 @@ namespace AdventureStorageRings
             int highestIndex = -1;
             foreach (object entry in entries)
             {
-                object key = GetMember(entry, "Key");
-                int index = ToInt(key, -1);
+                int index = ToInt(GetMember(entry, "Key"), -1);
                 if (index > highestIndex)
                     highestIndex = index;
             }
@@ -309,6 +369,7 @@ namespace AdventureStorageRings
             object rpgNow = GetStaticMember(mapType, "RPGNow");
             object baseNpcs = GetMember(rpgNow, "BaseEnterNpcs");
             IEnumerable entries = baseNpcs as IEnumerable;
+
             if (entries == null)
             {
                 ResetActiveCapacity();
@@ -318,15 +379,20 @@ namespace AdventureStorageRings
             Type managerType = FindType("XiaWorld.ThingMgr");
             object thingManager = GetStaticMember(managerType, "Instance");
             int bonus = 0;
+            int members = 0;
 
             foreach (object entry in entries)
             {
+                if (members >= MaxPartyMembers)
+                    break;
+
                 int npcId = ToInt(GetMember(entry, "Key"), 0);
                 if (npcId == 0)
                     continue;
 
                 object npc = Call(thingManager, "FindThingByID", npcId);
                 bonus += GetNpcRingBonus(npc);
+                members++;
             }
 
             activeCapacity = VanillaAdventureSlots + bonus;
@@ -354,53 +420,85 @@ namespace AdventureStorageRings
             return displayCount;
         }
 
+        internal static void SetStorageRingDisplayName(object item)
+        {
+            if (!IsStorageRing(item))
+                return;
+
+            int tier = GetRingTier(item);
+            Call(item, "SetName", "Storage Ring T" + tier);
+        }
+
         internal static void ConvertArtifactIntoStorageRing(object item)
         {
             if (item == null)
                 return;
 
-            int tier = ToInt(GetMember(item, "Rate"), 1);
-            object quality = Call(item, "GetQuality");
-            object stuff = GetMember(item, "StuffDef");
-
-            Type managerType = FindType("XiaWorld.ThingMgr");
-            object manager = GetStaticMember(managerType, "Instance");
-            Type thingTypeEnum = FindType("XiaWorld.g_emThingType");
-            object itemThingType = Enum.ToObject(thingTypeEnum, 2);
-            object finalDef = Call(manager, "GetDef", itemThingType, RingDefName, true);
-
-            if (finalDef == null)
+            try
             {
-                Log("ERROR: ThingDef " + RingDefName + " was not found. Artifact output remains vanilla.");
-                return;
+                int tier = ToInt(GetMember(item, "Rate"), 1);
+                if (tier < MinTier || tier > MaxTier)
+                    tier = 1;
+
+                object quality = Call(item, "GetQuality");
+                object stuff = GetMember(item, "StuffDef");
+
+                Type managerType = FindType("XiaWorld.ThingMgr");
+                object manager = GetStaticMember(managerType, "Instance");
+                Type thingTypeEnum = FindType("XiaWorld.g_emThingType");
+
+                if (manager == null || thingTypeEnum == null || !thingTypeEnum.IsEnum)
+                {
+                    Log("ERROR: Could not resolve ThingMgr or g_emThingType.");
+                    return;
+                }
+
+                object itemThingType = Enum.ToObject(thingTypeEnum, 2);
+                object finalDef = Call(manager, "GetDef", itemThingType, RingDefName, true);
+
+                if (finalDef == null)
+                {
+                    Log("ERROR: ThingDef " + RingDefName + " was not found. Artifact output remains vanilla.");
+                    return;
+                }
+
+                // Use the same change-definition sequence as ACS ItemThing.SetArtData.
+                // MakeFaBao places the returned item after AddFaBao returns.
+                Call(item, "PickUp");
+                Call(item, "ChangeDef", finalDef);
+                Call(item, "OnInheritFromStuff", stuff, 0, null, false);
+
+                // OnInheritFromStuff can affect normal equipment values. Restore the
+                // final tier/quality calculated by vanilla Artifact Crafting.
+                SetMember(item, "Rate", tier);
+                if (quality != null)
+                    Call(item, "SetQuality", quality);
+
+                SetMember(item, "Fabao", null);
+                SetMember(item, "FabaoAcriveData", null);
+                Call(item, "ClearFabaoAbilityData");
+                SetMember(item, "SArt", false);
+                SetMember(item, "NeedClick", true);
+                SetStorageRingDisplayName(item);
+
+                if (!IsStorageRing(item))
+                {
+                    Log("ERROR: Artifact conversion did not change the output ThingDef.");
+                    return;
+                }
+
+                Log("Converted artifact output into Storage Ring T" + tier + ".");
             }
-
-            // Match ACS's own item-definition conversion flow: detach the created
-            // object, change its ThingDef, and re-apply its material inheritance.
-            Call(item, "PickUp");
-            Call(item, "ChangeDef", finalDef);
-            Call(item, "OnInheritFromStuff", stuff, 0, null, false);
-
-            // The final artifact tier and quality were already calculated by ACS.
-            SetMember(item, "Rate", tier);
-            if (quality != null)
-                Call(item, "SetQuality", quality);
-
-            SetMember(item, "Fabao", null);
-            SetMember(item, "FabaoAcriveData", null);
-            Call(item, "ClearFabaoAbilityData");
-            SetMember(item, "SArt", false);
-            SetMember(item, "NeedClick", true);
-            Call(item, "SetName", "Storage Ring T" + tier);
-
-            Log("Converted artifact output into Storage Ring T" + tier + ".");
+            catch (Exception exception)
+            {
+                Log("ERROR: Artifact output conversion failed: " + exception);
+            }
         }
 
         internal static void RefreshEquipmentPanel(object npc)
         {
-            // The custom slot is persisted in NpcEquipData.m_mapEquips. The panel
-            // reads the dictionary generically on its next UpdateDate() call.
-            // Avoid forcing a UI refresh from a game job or map transition.
+            // Native NpcEquipData.EquipItem emits the normal equipment event. The
+            // existing Panel_Equpt.UpdateDate path refreshes the button dictionary.
         }
 
         internal static void Log(string message)
