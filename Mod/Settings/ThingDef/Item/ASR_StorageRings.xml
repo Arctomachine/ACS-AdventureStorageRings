@@ -22,7 +22,7 @@
           <WorkToMake>200</WorkToMake>
           <Quality>1</Quality>
           <StuffCategories>
-            <li>Metal</li>
+            <Stuff name="MetalBlock" />
           </StuffCategories>
           <CostStuffCount>2</CostStuffCount>
         </BeMade>
