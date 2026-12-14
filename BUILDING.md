@@ -8,15 +8,14 @@
 - ModLoaderLite **4.1** enabled in ACS
 - Harmony assembly 0Harmony.dll supplied by the local ModLoaderLite installation
 
-The ACS and Harmony assemblies are references only and are not distributed with this repository.
+The C# source uses reflection for ACS types, so it does not need compile-time references to the game's Assembly-CSharp, Assembly-CSharp-firstpass or UnityEngine assemblies. Only ModLoaderLite's Harmony assembly is referenced.
 
 ## Build
 
 Open a Visual Studio Developer PowerShell / Developer Command Prompt and adjust the paths:
 
-    $acsManaged = "D:\Games\Amazing Cultivation Simulator\Amazing Cultivation Simulator_Data\Managed"
     $mllFolder = "D:\Games\Amazing Cultivation Simulator\Mods\ModLoaderLite"
-    msbuild .\Source\AdventureStorageRings\AdventureStorageRings.csproj /p:Configuration=Release /p:ACSManagedPath="$acsManaged" /p:ModLoaderLitePath="$mllFolder"
+    msbuild .\Source\AdventureStorageRings\AdventureStorageRings.csproj /p:Configuration=Release /p:ModLoaderLitePath="$mllFolder"
 
 The project writes the output to:
 
@@ -64,4 +63,4 @@ This source has **not yet been compiled or tested in ACS**. Verify at least:
 - **Recipe balance:** current work time and material cost are placeholders.
 - **Equipment UI layout:** the button is positioned below the horse slot and needs live layout review.
 - **Harmony transpilers:** they target IL patterns observed in ACS 1.268. Check logs to confirm expected replacements; update the patch if the local build differs.
-- **Local build dependencies:** the current environment lacks MSBuild, the .NET Framework 3.5 targeting pack, the local Assembly-CSharp-firstpass.dll, UnityEngine.dll, and ModLoaderLite's 0Harmony.dll. The project must be built on a local ACS development machine.
+- **Local build dependencies:** the current environment lacks MSBuild, the .NET Framework 3.5 targeting pack and ModLoaderLite's 0Harmony.dll. The project is reflection-based and does not need compile-time references to the ACS assemblies.
