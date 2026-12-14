@@ -111,7 +111,7 @@ The ring grants bonus slots using:
 - [x] Create the initial `Settings/ThingDef` and `Scripts/AdventureStorageRings` paths, following the game's directory conventions.
 - [ ] Create the source project for Harmony patches only if Iteration 0 confirms they are required.
 - [ ] Add the selected loader manifest/configuration and dependency metadata.
-- [ ] Add a minimal Lua entry point only if the proven integration requires it.
+- [x] Add the root `Scripts/main.lua` entry point; it uses the same `ModsMgr.FindMod` and `loadstring or load` pattern as the owner's existing working ACS Lua mod.
 - [ ] Keep source, generated assemblies and game-install files separate; never modify installed game files.
 - [ ] Document local build and test setup.
 
