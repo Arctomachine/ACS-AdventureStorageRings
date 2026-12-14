@@ -34,6 +34,12 @@ namespace AdventureStorageRings.Patches
             }
         }
 
+        private static void Prefix(object[] __args)
+        {
+            if (__args != null && __args.Length > 0 && Runtime.IsStorageRingBase(__args[0]))
+                Runtime.BeginArtifactConversion();
+        }
+
         private static void Postfix(object[] __args, object __result)
         {
             if (__args == null || __args.Length == 0)
@@ -41,7 +47,10 @@ namespace AdventureStorageRings.Patches
             if (!Runtime.IsStorageRingBase(__args[0]))
                 return;
             if (__result == null)
+            {
+                Runtime.Log("ERROR: Vanilla AddFaBao returned null for the Storage Ring Base.");
                 return;
+            }
 
             Runtime.ConvertArtifactIntoStorageRing(__result);
         }
@@ -73,15 +82,17 @@ namespace AdventureStorageRings.Patches
             }
         }
 
-        private static bool Prefix(object __0)
+        private static bool Prefix(object __0, ref bool __result)
         {
             if (!Runtime.IsStorageRing(__0))
                 return true;
 
             // MakeFaBao assigns a random combat-artifact name after AddFaBao.
-            // Replace it after the vanilla name assignment and suppress
-            // combat-specific random abilities for the non-combat ring.
+            // Replace it and suppress combat-only ability generation. Report
+            // the operation as handled so callers do not treat the ring as a
+            // failed artifact creation.
             Runtime.SetStorageRingDisplayName(__0);
+            __result = true;
             return false;
         }
     }
@@ -144,9 +155,11 @@ namespace AdventureStorageRings.Patches
             }
         }
 
-        private static void Postfix()
+        private static Exception Finalizer(Exception __exception)
         {
+            // Clear the scoped flag even if the vanilla artifact job throws.
             Runtime.EndArtifactConversion();
+            return __exception;
         }
     }
 
