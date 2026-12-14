@@ -466,7 +466,7 @@ namespace AdventureStorageRings
                     return;
                 }
 
-                object itemThingType = Enum.ToObject(thingTypeEnum, 2);
+                object itemThingType = Enum.Parse(thingTypeEnum, "Item");
                 object finalDef = Call(manager, "GetDef", itemThingType, RingDefName, true);
 
                 if (finalDef == null)
