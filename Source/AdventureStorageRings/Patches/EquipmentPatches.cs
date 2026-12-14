@@ -138,16 +138,10 @@ namespace AdventureStorageRings.Patches
 
                 addChild.Invoke(window, new object[] { button });
 
-                Type callbackType = Runtime.FindType("FairyGUI.EventCallback1");
                 MethodInfo clickMethod = AccessTools.Method(__instance.GetType(), "OnClick");
                 object listener = Runtime.GetMember(button, "onClick");
-                if (callbackType != null && clickMethod != null && listener != null)
-                {
-                    Delegate click = Delegate.CreateDelegate(callbackType, __instance, clickMethod);
-                    MethodInfo add = AccessTools.Method(listener.GetType(), "Add");
-                    if (add != null)
-                        add.Invoke(listener, new object[] { click });
-                }
+                if (clickMethod != null && listener != null)
+                    AttachClickHandler(listener, __instance, clickMethod);
 
                 // Panel_Equpt.UpdateDate reads this enum-keyed dictionary and
                 // handles both icon binding and normal unequip clicks.
@@ -157,6 +151,40 @@ namespace AdventureStorageRings.Patches
             {
                 Runtime.Log("Could not add equipment UI slot: " + exception);
             }
+        }
+
+        private static void AttachClickHandler(object listener, object target, MethodInfo handler)
+        {
+            MethodInfo[] methods = listener.GetType().GetMethods(
+                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+            int i;
+            for (i = 0; i < methods.Length; i++)
+            {
+                if (methods[i].Name != "Add")
+                    continue;
+
+                ParameterInfo[] parameters = methods[i].GetParameters();
+                if (parameters.Length < 1 || !typeof(Delegate).IsAssignableFrom(parameters[0].ParameterType))
+                    continue;
+
+                Delegate callback = Delegate.CreateDelegate(parameters[0].ParameterType, target, handler);
+                object[] arguments = new object[parameters.Length];
+                arguments[0] = callback;
+
+                int p;
+                for (p = 1; p < parameters.Length; p++)
+                {
+                    if (parameters[p].ParameterType.IsValueType)
+                        arguments[p] = Activator.CreateInstance(parameters[p].ParameterType);
+                    else
+                        arguments[p] = null;
+                }
+
+                methods[i].Invoke(listener, arguments);
+                return;
+            }
+
+            Runtime.Log("WARNING: No compatible FairyGUI event Add(delegate, ...) overload was found.");
         }
 
         private static MethodInfo FindAddChild(Type parentType, Type childType)
