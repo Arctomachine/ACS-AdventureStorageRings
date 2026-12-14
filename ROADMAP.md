@@ -2,7 +2,7 @@
 
 This is the approved implementation plan. Work through the iterations in order unless a dependency or technical discovery requires a documented change. Before coding, read [CONTEXT.md](CONTEXT.md). After each material change, update CONTEXT.md and keep the status/checklists in this file current.
 
-**Implementation update (13 Dec 2026):** The repository now contains initial mod metadata, draft base/final item definitions, a Lua tier-capacity helper, a capacity test script, and DEVELOPMENT_SETUP.md. The capacity values and XML well-formedness were checked independently. The Lua script has not run in this environment (no Lua interpreter), and the XML has not been loaded in ACS. Game-specific recipes and Harmony hooks remain blocked on inspection of the target ACS assemblies and example mod files.
+**Implementation update (14 Dec 2026):** The user supplied ACS 1.268's `Assembly-CSharp.dll`. The main artifact-crafting, equipment and adventure-bag methods have been inspected. The repository now contains the ACS mod skeleton, two item definitions, a provisional normal-crafting recipe, Lua capacity tests, a .NET Framework 3.5 Harmony project, and source patches for artifact output conversion, a persistent custom equipment slot, shared party capacity and safe overflow visibility. The source has **not** been compiled or run inside ACS in this environment. See CONTEXT.md and BUILDING.md for exact findings, known uncertainties and local validation steps.
 
 ## Product specification
 
@@ -48,11 +48,11 @@ The ring grants bonus slots using:
 **Goal:** verify the actual extension points before choosing an architecture or implementing the crafting/equipment pipeline.
 
 ### 0.1 Establish the test environment
-- [ ] Record the exact ACS game version/build and platform to target.
-- [ ] Locate the game's `Mods`, `Settings`, `Scripts`, and `*_Data/Managed` folders.
+- [x] Record the exact ACS game version/build: ACS 1.268 (owner-provided).
+- [x] Identify the relevant ACS mod structure and managed assembly location from the ACS guide and supplied 1.268 assembly. Actual local installation paths still need to be set in BUILDING.md.
 - [ ] Create a separate test profile/save and back up any save used during development.
 - [ ] Record the existing loader environment (ModLoaderLite, SpiritVein, Mod Menu, and other Harmony mods).
-- [ ] Obtain and inspect the installed versions of relevant loader documentation and sample mods.
+- [ ] Obtain the local ModLoaderLite 4.1 `0Harmony.dll` for the build environment; it must remain local and should not be committed.
 
 ### 0.2 Verify ordinary item crafting
 - [ ] Inspect existing vanilla and modded XML definitions for normal craftable items.
@@ -63,10 +63,10 @@ The ring grants bonus slots using:
 - [ ] Prototype a temporary test item and verify it appears in the intended crafting UI and receives normal item properties.
 
 ### 0.3 Trace the Artifact Crafting pipeline
-- [ ] Inspect the in-game `Craft → Artifact` flow and identify eligibility checks for input items.
+- [x] Inspect the `Craft → Artifact` pipeline in the supplied assembly; the exact input method and completion flow were identified. In-game input eligibility still needs validation.
 - [ ] Inspect the artifact-crafting job/recipe creation path, including input consumption and success/failure handling.
-- [ ] Locate the code that calculates final artifact tier and quality.
-- [ ] Locate the completion/output path that creates and spawns the normal artifact.
+- [x] Locate the vanilla artifact calculation flow in `ToilRefining.MakeFaBao(bool)` before `ThingMgr.AddFaBao(...)`.
+- [x] Identify `ThingMgr.AddFaBao(...)` output creation and the subsequent naming, flag, ability and map-drop steps in `MakeFaBao`.
 - [ ] Determine which properties are stored on the finished item and which are stored in artifact-specific data.
 - [ ] Verify whether the Storage Ring Base can enter this workflow without being classified as a combat artifact beforehand.
 - [ ] Identify a narrow Harmony interception point that can distinguish the mod's input item, preserve vanilla calculations, and substitute the custom non-combat Storage Ring output.
@@ -79,16 +79,16 @@ The ring grants bonus slots using:
 ### 0.4 Verify equipment and adventure inventory
 - [ ] Inspect character equipment slots, UI construction, equip validation and unequip behavior.
 - [ ] Determine whether ACS supports registering an extra equipment slot through XML/Lua or whether code/UI patching is required.
-- [ ] Trace adventure inventory storage, slot-count calculation, UI rendering and collection-full checks.
+- [x] Trace `RPGMapMgr.bags`, `PickBagThing`, `AddBagThing`, `DeleBagThing`, `SerializeBag`, `DeserializeBag`, `BagUpdate`, and `Wnd_RPGMapBags.Uplist` in the supplied assembly.
 - [ ] Identify how the current adventure map and the owning character are resolved.
-- [ ] Identify save/load hooks or native fields suitable for storing the equipped ring association.
+- [x] Identify `NpcEquipData.GetSaveData` / `AfterLoad` serialization of the complete equipment dictionary, including custom keys.
 - [ ] Determine how the game behaves when capacity decreases while slots are occupied.
 - [ ] Confirm the vanilla adventure-bag baseline in the actual target build.
 
 ### 0.5 Select the loader and architecture
 - [ ] Inspect SpiritVein Loader's installed documentation, manifest schema, Harmony version and target runtime.
 - [ ] Compare the required patch functionality with the documented ModLoaderLite integration path.
-- [ ] Choose SpiritVein, ModLoaderLite, or a dual-compatible package based on verified APIs and compatibility requirements.
+- [x] Select ModLoaderLite 4.1 as the current Harmony provider, matching the documented ACS Lua assembly-loading path. Revisit only if local compatibility testing identifies a blocker.
 - [ ] Record patch targets, data ownership, save-persistence strategy and known risks in CONTEXT.md.
 
 **Deliverable:** a written API map and a working spike proving that the artifact-crafting output can become a non-combat ring without changing unrelated artifact crafts. If this exact design is impossible, document the closest compatible alternative and seek owner approval before changing the player-facing workflow.
@@ -116,7 +116,7 @@ The ring grants bonus slots using:
 - [ ] Document local build and test setup.
 
 ### 1.2 Define the base item
-- [ ] Add one ordinary, non-functional Storage Ring Base ThingDef using the validated item schema.
+- [x] Add a first-pass ordinary, non-functional Storage Ring Base ThingDef using documented `ThingDef` / `Item` fields. ACS load validation remains pending.
 - [ ] Give it a unique internal name, display name, description, icon placeholder and appropriate item category.
 - [ ] Ensure it is not equipable and has no storage effect.
 - [ ] Ensure it can be selected as an input to normal Artifact Crafting.
@@ -124,7 +124,7 @@ The ring grants bonus slots using:
 - [ ] Add localization entries using the project's chosen language structure.
 
 ### 1.3 Add the Stage-1 recipe
-- [ ] Add a normal crafting recipe at the agreed home-map crafting table.
+- [x] Add a provisional `BeMade` / `ProduceMode` recipe for the handcraft station. The internal building Def name and balance values remain provisional pending local 1.268 XML validation.
 - [ ] Select an initial ingredient list and cost for testing; keep balance values clearly marked as provisional until approved.
 - [ ] Verify normal material selection and crafting-quality behavior.
 - [ ] Verify the output quantity and that the base item can be moved, stored and selected as a crafting input.
@@ -145,7 +145,7 @@ The ring grants bonus slots using:
 **Goal:** reuse the vanilla Artifact Crafting experience and calculations but produce the mod's own finished Storage Ring.
 
 ### 2.1 Define the finished item
-- [ ] Add a ThingDef for the finished Storage Ring as a non-combat item.
+- [x] Add a first-pass finished Storage Ring ThingDef as an equipment-category item with no combat-artifact data. ACS load validation remains pending.
 - [ ] Choose its final item category and metadata so it cannot be selected, equipped or used as a combat artifact.
 - [ ] Add the ring's finished icon, name and description.
 - [ ] Add metadata needed to identify the final tier and quality reliably.
@@ -154,7 +154,7 @@ The ring grants bonus slots using:
 ### 2.2 Integrate with vanilla Artifact Crafting
 - [ ] Register/allow the Storage Ring Base in the existing `Craft → Artifact` workflow using the least invasive supported method.
 - [ ] Verify the game applies its normal artifact-crafting success chance, failure behavior, tier calculations and quality calculations.
-- [ ] Implement a narrowly scoped Harmony patch at the verified completion/output hook.
+- [x] Add a Harmony postfix to the exact `ThingMgr.AddFaBao(ItemThing, g_emItemLable, float, float, float, bool)` signature; it only converts output whose input Def is `ASR_StorageRingBase`. Compilation and in-game validation pending.
 - [ ] Detect only the Storage Ring Base input.
 - [ ] Allow the vanilla calculation to complete; do not reproduce the game's formulas in a separate implementation unless the verified hook makes this unavoidable.
 - [ ] Substitute the custom Storage Ring for the normal combat-artifact output.
@@ -187,7 +187,7 @@ The ring grants bonus slots using:
 **Goal:** let each character equip one finished Storage Ring independently.
 
 ### 3.1 Implement the dedicated slot
-- [ ] Add a clearly named Storage Ring slot to the character equipment UI using the verified extension point.
+- [x] Add a Harmony patch that creates a Storage Ring UI button in `Panel_Equpt`, using the native event handler and enum slot value 3001. UI placement testing pending.
 - [ ] Restrict the slot to finished Storage Ring items only.
 - [ ] Prevent unfinished bases and ordinary combat artifacts from being equipped there.
 - [ ] Enforce one ring per character.
@@ -195,7 +195,7 @@ The ring grants bonus slots using:
 - [ ] Show the equipped ring's tier and quality in its tooltip/details.
 
 ### 3.2 Associate the ring with the correct character
-- [ ] Store the equipment relationship on the owning character or in the verified character-save extension.
+- [x] Use the native `NpcEquipData.m_mapEquips` dictionary and its existing `GetSaveData` / `AfterLoad` serialization. Save/load runtime tests pending.
 - [ ] Avoid relying on currently selected character, party leader or transient UI state.
 - [ ] Ensure multiple party members may equip different ring tiers.
 - [ ] Restore the relationship on save/load and after party/map transitions.
@@ -227,13 +227,13 @@ The ring grants bonus slots using:
 - [x] Implement one Lua function that maps final ring tier 1–12 to the rounded bonus-slot table in this roadmap (calculation helper only; not connected to game inventory yet).
 - [x] Use integer rounding equivalent to `floor(y + 0.5)`.
 - [ ] Read the tier from the finished Storage Ring, not the Stage-1 base.
-- [ ] Determine the vanilla bag baseline from the target game build and document the result.
+- [x] Determine and document the ACS 1.268 baseline as 15 slots.
 - [ ] Calculate total capacity as vanilla baseline plus ring bonus.
 - [ ] Define safe behavior for missing/invalid ring tier metadata (fall back to vanilla capacity and log a diagnostic).
 
 ### 4.2 Patch the inventory system
-- [ ] Patch the verified capacity source for the owning character's adventure inventory.
-- [ ] Patch the corresponding UI slot-count/rendering path if it does not automatically follow the data-layer capacity.
+- [x] Add source patches for expedition entry capacity, `PickBagThing` active bounds and `AddBagThing` extra indexes. Runtime testing pending.
+- [x] Add a `Wnd_RPGMapBags.Uplist()` postfix that updates the list count and shows occupied overflow indexes. Runtime testing pending.
 - [ ] Patch full-inventory and item-collection checks so visible capacity and collection limits agree.
 - [ ] Apply the bonus only when the character is in the adventure/RPG-map context.
 - [ ] Do not change home-map storage, normal inventory or other characters.
@@ -242,7 +242,7 @@ The ring grants bonus slots using:
 
 ### 4.3 Handle full and reduced capacity safely
 - [ ] Test collection while below capacity, exactly at capacity and above capacity.
-- [ ] Implement a safe overflow policy when capacity decreases.
+- [x] Implement source behavior that keeps the bag array from shrinking, allows occupied overflow slots to remain visible/removable, and restricts new collection to active capacity. Runtime testing pending.
 - [ ] Preferred policy: preserve every existing item and keep it accessible; block further collection into excess slots until the inventory returns within the active capacity. Do not delete, drop or silently overwrite items.
 - [ ] Test ring removal, ring replacement with a lower-tier ring, and character returning to a map where ring capacity is inactive.
 - [ ] Ensure no item is lost when a capacity patch refreshes or rebuilds inventory UI.
@@ -354,13 +354,15 @@ The ring grants bonus slots using:
 ## Current status
 
 - [x] Iteration plan approved by project owner.
-- [x] Initial mod metadata and directory scaffold committed.
-- [x] Draft base/final ring ThingDefs added (pending ACS load validation).
-- [x] Pure Lua capacity calculation added; 12 outputs independently checked.
-- [ ] Iteration 0 — Technical investigation and proof of feasibility (blocked on target ACS binaries and example mod files).
-- [ ] Iteration 1 — Mod foundation and Stage-1 Storage Ring Base.
-- [ ] Iteration 2 — Stage-2 Artifact Crafting and custom non-combat output.
-- [ ] Iteration 3 — Dedicated equipment slot and character persistence.
-- [ ] Iteration 4 — Adventure inventory capacity integration.
-- [ ] Iteration 5 — Progression, balance and end-to-end testing.
+- [x] ACS 1.268 Assembly-CSharp.dll inspected and key artifact/equipment/bag methods identified.
+- [x] Mod metadata and source project scaffold committed.
+- [x] Base and final ring ThingDefs added; in-game XML load validation pending.
+- [x] Provisional Stage-1 crafting recipe added; internal building Def name and costs pending local validation.
+- [x] Lua and C# capacity calculations added and independently checked against all 12 tier values.
+- [x] Harmony source patches added for artifact output, dedicated equipment slot, save/load through native dictionary serialization, shared party bag capacity, and overflow handling.
+- [ ] Compile the source project against local ACS 1.268 and ModLoaderLite assemblies.
+- [ ] Test mod load, crafting, artifact output conversion, equipment UI, save/load and adventure bag behavior in ACS.
+- [ ] Iteration 5 — Finalize balance and complete regression/compatibility testing.
 - [ ] Iteration 6 — Release preparation.
+
+**Current milestone:** first source implementation committed. This is not yet a playable/release build; compile and in-game verification are required.
