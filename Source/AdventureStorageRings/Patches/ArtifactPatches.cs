@@ -190,7 +190,8 @@ namespace AdventureStorageRings.Patches
 
         private static bool Prefix(object __instance, int __0)
         {
-            if (Runtime.IsStorageRing(__instance) && (__0 == 10028 || __0 == 10027))
+            if ((Runtime.IsConvertingStorageRingArtifact || Runtime.IsStorageRing(__instance)) &&
+                (__0 == 10028 || __0 == 10027))
                 return false;
 
             return true;
