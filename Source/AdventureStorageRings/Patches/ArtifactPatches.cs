@@ -11,8 +11,14 @@ namespace AdventureStorageRings.Patches
     {
         private static MethodBase TargetMethod()
         {
-            Type type = Runtime.FindType("XiaWorld.ThingMgr");
-            return AccessTools.Method(type, "AddFaBao");
+            Type manager = Runtime.FindType("XiaWorld.ThingMgr");
+            Type item = Runtime.FindType("XiaWorld.ItemThing");
+            Type label = Runtime.FindType("XiaWorld.g_emItemLable");
+            if (manager == null || item == null || label == null)
+                return null;
+
+            return AccessTools.Method(manager, "AddFaBao",
+                new Type[] { item, label, typeof(float), typeof(float), typeof(float), typeof(bool) });
         }
 
         private static void Postfix(object[] __args, object __result)
@@ -34,7 +40,11 @@ namespace AdventureStorageRings.Patches
         private static MethodBase TargetMethod()
         {
             Type type = Runtime.FindType("XiaWorld.ToilRefining");
-            return AccessTools.Method(type, "AddSpecialAbilities");
+            Type item = Runtime.FindType("XiaWorld.ItemThing");
+            if (type == null || item == null)
+                return null;
+
+            return AccessTools.Method(type, "AddSpecialAbilities", new Type[] { item });
         }
 
         private static bool Prefix(object __0)
@@ -43,7 +53,7 @@ namespace AdventureStorageRings.Patches
                 return true;
 
             // MakeFaBao assigns a random combat-artifact name after AddFaBao.
-            // Replace it here, after the vanilla name assignment, and suppress
+            // Replace it after the vanilla name assignment and suppress
             // combat-specific random abilities for the non-combat ring.
             Runtime.SetStorageRingDisplayName(__0);
             return false;
@@ -56,14 +66,35 @@ namespace AdventureStorageRings.Patches
         private static MethodBase TargetMethod()
         {
             Type type = Runtime.FindType("XiaWorld.GodPractice");
-            return AccessTools.Method(type, "UpdateGodFabaoData");
+            if (type == null)
+                return null;
+
+            // ACS 1.268 method is parameterless and uses the active god artifact
+            // state. The conversion flag scopes suppression to our current craft.
+            return AccessTools.Method(type, "UpdateGodFabaoData", Type.EmptyTypes);
         }
 
-        private static bool Prefix(object __0)
+        private static bool Prefix()
         {
-            // Storage rings are not God combat artifacts and must not enter the
-            // GodPractice artifact registry.
-            return !Runtime.IsStorageRing(__0);
+            return !Runtime.IsConvertingStorageRingArtifact;
+        }
+    }
+
+    [HarmonyPatch]
+    internal static class FinishArtifactConversionPatch
+    {
+        private static MethodBase TargetMethod()
+        {
+            Type type = Runtime.FindType("XiaWorld.ToilRefining");
+            if (type == null)
+                return null;
+
+            return AccessTools.Method(type, "MakeFaBao", new Type[] { typeof(bool) });
+        }
+
+        private static void Postfix()
+        {
+            Runtime.EndArtifactConversion();
         }
     }
 
@@ -73,6 +104,9 @@ namespace AdventureStorageRings.Patches
         private static MethodBase TargetMethod()
         {
             Type type = Runtime.FindType("XiaWorld.Thing");
+            if (type == null)
+                return null;
+
             return AccessTools.Method(type, "SetSpecialFlag", new Type[] { typeof(int), typeof(int) });
         }
 
