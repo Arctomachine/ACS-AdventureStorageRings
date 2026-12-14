@@ -16,6 +16,17 @@ namespace AdventureStorageRings
         internal const int MaxPartyMembers = 12;
 
         private static int activeCapacity = VanillaAdventureSlots;
+        private static bool convertingStorageRingArtifact;
+
+        internal static bool IsConvertingStorageRingArtifact
+        {
+            get { return convertingStorageRingArtifact; }
+        }
+
+        internal static void EndArtifactConversion()
+        {
+            convertingStorageRingArtifact = false;
+        }
 
         internal static int ActiveCapacity
         {
@@ -246,12 +257,13 @@ namespace AdventureStorageRings
             object equip = GetMember(npc, "Equip");
             object map = GetMember(equip, "m_mapEquips");
             IDictionary dictionary = map as IDictionary;
-            object key = GetStorageRingSlotKey();
 
-            if (dictionary == null || key == null || !dictionary.Contains(key))
+            // NpcEquipData.m_mapEquips is Dictionary<int, ItemThing> in ACS 1.268.
+            // Panel_Equpt.bnts, separately, is keyed by g_emEquipType.
+            if (dictionary == null || !dictionary.Contains(StorageRingSlot))
                 return null;
 
-            return dictionary[key];
+            return dictionary[StorageRingSlot];
         }
 
         internal static int GetNpcRingBonus(object npc)
@@ -487,6 +499,7 @@ namespace AdventureStorageRings
                     return;
                 }
 
+                convertingStorageRingArtifact = true;
                 Log("Converted artifact output into Storage Ring T" + tier + ".");
             }
             catch (Exception exception)
