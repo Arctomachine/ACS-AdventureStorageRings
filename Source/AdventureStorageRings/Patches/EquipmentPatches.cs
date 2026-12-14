@@ -30,7 +30,12 @@ namespace AdventureStorageRings.Patches
         private static MethodBase TargetMethod()
         {
             Type type = Runtime.FindType("XiaWorld.Npc");
-            return AccessTools.Method(type, "EquipItem");
+            Type itemType = Runtime.FindType("XiaWorld.ItemThing");
+            Type slotType = Runtime.FindType("XiaWorld.g_emEquipType");
+            if (type == null || itemType == null || slotType == null)
+                return null;
+
+            return AccessTools.Method(type, "EquipItem", new Type[] { itemType, slotType });
         }
 
         private static bool Prefix(object __instance, object[] __args, ref bool __result)
@@ -42,13 +47,22 @@ namespace AdventureStorageRings.Patches
             if (!Runtime.IsStorageRing(item))
                 return true;
 
+            object slot = Runtime.GetStorageRingSlotKey();
             object equip = Runtime.GetMember(__instance, "Equip");
-            Type slotType = Runtime.FindType("XiaWorld.g_emEquipType");
-            object slot = Enum.ToObject(slotType, Runtime.StorageRingSlot);
+            if (slot == null || equip == null)
+            {
+                Runtime.Log("ERROR: Could not resolve custom equipment slot.");
+                __result = false;
+                return false;
+            }
 
-            // Npc.EquipItem validates built-in slot ranges. Calling the underlying
-            // dictionary-backed equipment method bypasses only that range check;
-            // it still performs the game's normal equip bookkeeping and save path.
+            // Match Npc.EquipItem's bag bookkeeping before calling its underlying
+            // dictionary-backed equipment operation.
+            object bag = Runtime.GetMember(__instance, "Bag");
+            object inBag = Runtime.Call(bag, "ItemInBag", item);
+            if (!(inBag is bool) || !(bool)inBag)
+                Runtime.Call(bag, "AddItem", item, null);
+
             Runtime.Call(equip, "EquipItem", item, slot, false);
             Runtime.RefreshFromCurrentExpedition();
             Runtime.RefreshEquipmentPanel(__instance);
@@ -64,6 +78,9 @@ namespace AdventureStorageRings.Patches
         {
             Type panelType = Runtime.FindType("Panel_Equpt");
             Type windowType = Runtime.FindType("XiaWorld.UI.InGame.UI_WindowEquip");
+            if (panelType == null || windowType == null)
+                return null;
+
             return AccessTools.Constructor(panelType, new Type[] { windowType });
         }
 
@@ -75,23 +92,27 @@ namespace AdventureStorageRings.Patches
                     return;
 
                 IDictionary buttons = Runtime.GetMember(__instance, "bnts") as IDictionary;
-                if (buttons == null || buttons.Contains(Runtime.StorageRingSlot))
+                object slot = Runtime.GetStorageRingSlotKey();
+                if (buttons == null || slot == null || buttons.Contains(slot))
                     return;
 
                 object window = __args[0];
                 Type buttonType = Runtime.FindType("XiaWorld.UI.InGame.UI_Bnt_EquipItem");
                 MethodInfo create = AccessTools.Method(buttonType, "CreateInstance");
                 if (create == null)
+                {
+                    Runtime.Log("ERROR: UI_Bnt_EquipItem.CreateInstance was not found.");
                     return;
+                }
 
                 object button = create.Invoke(null, null);
                 if (button == null)
                     return;
 
-                Type enumType = Runtime.FindType("XiaWorld.g_emEquipType");
-                object slot = Enum.ToObject(enumType, Runtime.StorageRingSlot);
                 Runtime.SetMember(button, "data", slot);
 
+                // Add a new button below the horse slot. Position is a first-pass
+                // layout and must be checked against the live 1.268 UI dimensions.
                 object anchor = Runtime.GetMember(window, "m_horse");
                 float x = Runtime.ToFloat(Runtime.GetMember(anchor, "x"), 0f);
                 float y = Runtime.ToFloat(Runtime.GetMember(anchor, "y"), 0f);
@@ -105,12 +126,16 @@ namespace AdventureStorageRings.Patches
                 Runtime.SetMember(title, "text", "Storage Ring");
 
                 MethodInfo addChild = FindAddChild(window.GetType(), button.GetType());
-                if (addChild != null)
-                    addChild.Invoke(window, new object[] { button });
+                if (addChild == null)
+                {
+                    Runtime.Log("ERROR: Could not find FairyGUI AddChild for equipment button.");
+                    return;
+                }
+
+                addChild.Invoke(window, new object[] { button });
 
                 Type callbackType = Runtime.FindType("FairyGUI.EventCallback1");
-                Type panelType = __instance.GetType();
-                MethodInfo clickMethod = AccessTools.Method(panelType, "OnClick");
+                MethodInfo clickMethod = AccessTools.Method(__instance.GetType(), "OnClick");
                 object listener = Runtime.GetMember(button, "onClick");
                 if (callbackType != null && clickMethod != null && listener != null)
                 {
@@ -120,7 +145,9 @@ namespace AdventureStorageRings.Patches
                         add.Invoke(listener, new object[] { click });
                 }
 
-                buttons.Add(Runtime.StorageRingSlot, button);
+                // Panel_Equpt.UpdateDate reads this enum-keyed dictionary and
+                // handles both icon binding and normal unequip clicks.
+                buttons.Add(slot, button);
             }
             catch (Exception exception)
             {
