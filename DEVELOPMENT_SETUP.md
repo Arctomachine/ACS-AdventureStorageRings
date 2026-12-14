@@ -2,6 +2,8 @@
 
 ## Current state
 
+The owner also has an existing ACS Lua mod, `ACS-SpiritMasterTraitFilter`, whose `Scripts/main.lua` entry point demonstrates the working pattern for finding the installed mod path and loading nested modules. Adventure Storage Rings now follows that pattern.
+
 The owner supplied:
 - ACS game version **1.268**.
 - Assembly-CSharp.dll from that game version.
@@ -25,7 +27,8 @@ Keep these files local; do not commit them to GitHub. See BUILDING.md for the ex
 
 - Mod metadata: Mod/Info.json
 - Item definitions and provisional Stage-1 crafting recipe: Mod/Settings/ThingDef/Item/ASR_StorageRings.xml
-- Lua bootstrap: Mod/Scripts/AdventureStorageRings/Bootstrap.lua
+- ACS entry point: Mod/Scripts/main.lua
+- Nested Lua bootstrap: Mod/Scripts/AdventureStorageRings/Bootstrap.lua
 - Capacity helper: Mod/Scripts/AdventureStorageRings/Capacity.lua
 - Harmony source project: Source/AdventureStorageRings/
 - Capacity assertions: Tests/CapacityTest.lua
