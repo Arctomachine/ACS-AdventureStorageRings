@@ -13,7 +13,13 @@ namespace AdventureStorageRings.Patches
         private static MethodBase TargetMethod()
         {
             Type type = Runtime.FindType("XiaWorld.RPGMapMgr");
-            return AccessTools.Method(type, "EnterRPGWorld");
+            Type npcType = Runtime.FindType("XiaWorld.Npc");
+            if (type == null || npcType == null)
+                return null;
+
+            Type npcListType = typeof(List<>).MakeGenericType(npcType);
+            return AccessTools.Method(type, "EnterRPGWorld",
+                new Type[] { npcListType, typeof(string), typeof(string) });
         }
 
         private static void Prefix(object[] __args)
@@ -64,6 +70,7 @@ namespace AdventureStorageRings.Patches
 
         private static void Prefix()
         {
+            // Expand before vanilla restores saved itemPacks[index] entries.
             Runtime.EnsureBagCanLoadSavedItems();
         }
     }
@@ -74,7 +81,11 @@ namespace AdventureStorageRings.Patches
         private static MethodBase TargetMethod()
         {
             Type type = Runtime.FindType("XiaWorld.RPGMapMgr");
-            return AccessTools.Method(type, "AddBagThing");
+            Type itemType = Runtime.FindType("XiaWorld.ItemThing");
+            if (type == null || itemType == null)
+                return null;
+
+            return AccessTools.Method(type, "AddBagThing", new Type[] { itemType, typeof(int) });
         }
 
         private static bool Prefix(object __instance, object[] __args)
@@ -86,12 +97,13 @@ namespace AdventureStorageRings.Patches
             if (index < Runtime.VanillaAdventureSlots)
                 return true;
 
+            Runtime.EnsureBagAllocated(Runtime.ActiveCapacity);
             Array bags = Runtime.GetMember(__instance, "bags") as Array;
             if (index < 0 || index >= Runtime.ActiveCapacity || bags == null || index >= bags.Length)
                 return false;
 
-            // Do not overwrite an occupied slot; the caller must keep or retry
-            // the item rather than lose it.
+            // Do not overwrite an occupied slot; the source item remains with its
+            // caller and can be retried/collected elsewhere.
             if (bags.GetValue(index) != null)
                 return false;
 
@@ -106,14 +118,19 @@ namespace AdventureStorageRings.Patches
         private static MethodBase TargetMethod()
         {
             Type type = Runtime.FindType("XiaWorld.RPGMapMgr");
-            return AccessTools.Method(type, "PickBagThing");
+            Type itemType = Runtime.FindType("XiaWorld.ItemThing");
+            if (type == null || itemType == null)
+                return null;
+
+            return AccessTools.Method(type, "PickBagThing", new Type[] { itemType });
         }
 
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {
             List<CodeInstruction> source = new List<CodeInstruction>(instructions);
-            MethodInfo instanceGetter = AccessTools.PropertyGetter(Runtime.FindType("XiaWorld.RPGMapMgr"), "Instance");
-            FieldInfo bagsField = AccessTools.Field(Runtime.FindType("XiaWorld.RPGMapMgr"), "bags");
+            Type mapType = Runtime.FindType("XiaWorld.RPGMapMgr");
+            MethodInfo instanceGetter = AccessTools.PropertyGetter(mapType, "Instance");
+            FieldInfo bagsField = AccessTools.Field(mapType, "bags");
             MethodInfo getCapacity = AccessTools.Method(typeof(Runtime), "GetActiveBagCapacity");
             int replacements = 0;
             int i;
@@ -138,10 +155,11 @@ namespace AdventureStorageRings.Patches
                 }
             }
 
-            if (replacements == 0)
-                Runtime.Log("WARNING: PickBagThing capacity transpiler found no matching array-length check.");
+            if (replacements != 1)
+                Runtime.Log("WARNING: PickBagThing transpiler expected one array-length check, replaced " +
+                    replacements + ".");
             else
-                Runtime.Log("Patched PickBagThing active-capacity check.");
+                Runtime.Log("Patched PickBagThing to use active expedition capacity.");
         }
     }
 
@@ -151,7 +169,8 @@ namespace AdventureStorageRings.Patches
         private static MethodBase TargetMethod()
         {
             Type type = Runtime.FindType("XiaWorld.RPGMapMgr");
-            return AccessTools.Method(type, "DeleBagThing");
+            return AccessTools.Method(type, "DeleBagThing",
+                new Type[] { typeof(int), typeof(bool), typeof(bool) });
         }
 
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
@@ -174,10 +193,11 @@ namespace AdventureStorageRings.Patches
                 }
             }
 
-            if (replacements == 0)
-                Runtime.Log("WARNING: DeleBagThing allocated-length transpiler found no 15-slot guard.");
+            if (replacements != 1)
+                Runtime.Log("WARNING: DeleBagThing transpiler expected one 15-slot guard, replaced " +
+                    replacements + ".");
             else
-                Runtime.Log("Patched DeleBagThing so previously allocated overflow slots remain removable.");
+                Runtime.Log("Patched DeleBagThing to keep allocated overflow slots removable.");
         }
     }
 
