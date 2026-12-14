@@ -22,6 +22,19 @@ namespace AdventureStorageRings.Patches
                 new Type[] { npcListType, typeof(string), typeof(string) });
         }
 
+        private static bool Prepare()
+        {
+            try
+            {
+                return TargetMethod() != null;
+            }
+            catch (Exception exception)
+            {
+                Runtime.Log("Skipping patch because its ACS 1.268 target could not be resolved: " + exception);
+                return false;
+            }
+        }
+
         private static void Prefix(object[] __args)
         {
             if (__args != null && __args.Length > 0)
@@ -36,6 +49,19 @@ namespace AdventureStorageRings.Patches
         {
             Type type = Runtime.FindType("XiaWorld.RPGMapMgr");
             return AccessTools.Method(type, "LeaveRPGWorld");
+        }
+
+        private static bool Prepare()
+        {
+            try
+            {
+                return TargetMethod() != null;
+            }
+            catch (Exception exception)
+            {
+                Runtime.Log("Skipping patch because its ACS 1.268 target could not be resolved: " + exception);
+                return false;
+            }
         }
 
         private static void Prefix()
@@ -53,6 +79,19 @@ namespace AdventureStorageRings.Patches
             return AccessTools.Method(type, "BagUpdate");
         }
 
+        private static bool Prepare()
+        {
+            try
+            {
+                return TargetMethod() != null;
+            }
+            catch (Exception exception)
+            {
+                Runtime.Log("Skipping patch because its ACS 1.268 target could not be resolved: " + exception);
+                return false;
+            }
+        }
+
         private static void Postfix()
         {
             Runtime.RefreshFromCurrentExpedition();
@@ -66,6 +105,19 @@ namespace AdventureStorageRings.Patches
         {
             Type type = Runtime.FindType("XiaWorld.RPGMapMgr");
             return AccessTools.Method(type, "DeserializeBag");
+        }
+
+        private static bool Prepare()
+        {
+            try
+            {
+                return TargetMethod() != null;
+            }
+            catch (Exception exception)
+            {
+                Runtime.Log("Skipping patch because its ACS 1.268 target could not be resolved: " + exception);
+                return false;
+            }
         }
 
         private static void Prefix()
@@ -86,6 +138,19 @@ namespace AdventureStorageRings.Patches
                 return null;
 
             return AccessTools.Method(type, "AddBagThing", new Type[] { itemType, typeof(int) });
+        }
+
+        private static bool Prepare()
+        {
+            try
+            {
+                return TargetMethod() != null;
+            }
+            catch (Exception exception)
+            {
+                Runtime.Log("Skipping patch because its ACS 1.268 target could not be resolved: " + exception);
+                return false;
+            }
         }
 
         private static bool Prefix(object __instance, object[] __args)
@@ -123,6 +188,19 @@ namespace AdventureStorageRings.Patches
                 return null;
 
             return AccessTools.Method(type, "PickBagThing", new Type[] { itemType });
+        }
+
+        private static bool Prepare()
+        {
+            try
+            {
+                return TargetMethod() != null;
+            }
+            catch (Exception exception)
+            {
+                Runtime.Log("Skipping patch because its ACS 1.268 target could not be resolved: " + exception);
+                return false;
+            }
         }
 
         private static void Prefix()
@@ -178,6 +256,19 @@ namespace AdventureStorageRings.Patches
                 new Type[] { typeof(int), typeof(bool), typeof(bool) });
         }
 
+        private static bool Prepare()
+        {
+            try
+            {
+                return TargetMethod() != null;
+            }
+            catch (Exception exception)
+            {
+                Runtime.Log("Skipping patch because its ACS 1.268 target could not be resolved: " + exception);
+                return false;
+            }
+        }
+
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {
             int replacements = 0;
@@ -213,6 +304,19 @@ namespace AdventureStorageRings.Patches
         {
             Type type = Runtime.FindType("Wnd_RPGMapBags");
             return AccessTools.Method(type, "Uplist");
+        }
+
+        private static bool Prepare()
+        {
+            try
+            {
+                return TargetMethod() != null;
+            }
+            catch (Exception exception)
+            {
+                Runtime.Log("Skipping patch because its ACS 1.268 target could not be resolved: " + exception);
+                return false;
+            }
         }
 
         private static void Postfix(object __instance)
