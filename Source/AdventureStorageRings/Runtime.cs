@@ -317,6 +317,7 @@ namespace AdventureStorageRings
         {
             activeCapacity = VanillaAdventureSlots + GetPartyBonus(npcs);
             EnsureBagAllocated(activeCapacity);
+            RefreshAdventureBagUi();
         }
 
         internal static void ResetActiveCapacity()
@@ -324,6 +325,21 @@ namespace AdventureStorageRings
             // Intentionally do not shrink bags. Existing over-capacity items must
             // remain visible and removable after a ring is removed or a trip ends.
             activeCapacity = VanillaAdventureSlots;
+            RefreshAdventureBagUi();
+        }
+
+        internal static void RefreshAdventureBagUi()
+        {
+            try
+            {
+                Type windowType = FindType("Wnd_RPGMapBags");
+                object window = GetStaticMember(windowType, "Instance");
+                Call(window, "Uplist");
+            }
+            catch (Exception exception)
+            {
+                Log("Could not refresh adventure bag UI: " + exception);
+            }
         }
 
         internal static void EnsureBagAllocated(int required)
@@ -409,6 +425,7 @@ namespace AdventureStorageRings
 
             activeCapacity = VanillaAdventureSlots + bonus;
             EnsureBagAllocated(activeCapacity);
+            RefreshAdventureBagUi();
         }
 
         internal static int GetBagDisplayCount()
