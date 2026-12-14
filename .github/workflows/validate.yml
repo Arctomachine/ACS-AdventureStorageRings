@@ -1,0 +1,35 @@
+name: Source validation
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Lua 5.1
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes lua5.1
+
+      - name: Run capacity tests
+        run: lua5.1 Tests/CapacityTest.lua
+
+      - name: Validate mod metadata and XML
+        run: |
+          python3 - <<'PY'
+          import json
+          import xml.etree.ElementTree as ET
+
+          with open("Mod/Info.json", encoding="utf-8") as stream:
+              json.load(stream)
+
+          ET.parse("Mod/Settings/ThingDef/Item/ASR_StorageRings.xml")
+          print("Mod metadata JSON and item XML are well-formed.")
+          PY
