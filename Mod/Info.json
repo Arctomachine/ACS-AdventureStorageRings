@@ -1,9 +1,12 @@
 {
   "Name": "AdventureStorageRings",
   "DisplayName": "Adventure Storage Rings",
-  "GameVersion": 1.177,
-  "Version": 0.1,
+  "GameVersion": 1.268,
+  "Version": 0.2,
   "Desc": "Two-stage craftable storage rings that add adventure-map inventory slots.",
   "Author": "Arctomachine",
-  "IncreasedDesc": "Initial development scaffold"
+  "IncreasedDesc": "ACS 1.268 implementation preview",
+  "ParentModInfo": [
+    "ModLoaderLite,4.1,heihei,ModLoaderLite,1997170546"
+  ]
 }
