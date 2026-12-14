@@ -209,4 +209,77 @@ namespace AdventureStorageRings.Patches
             Runtime.Log("WARNING: No compatible FairyGUI event Add(delegate, ...) overload was found.");
         }
     }
+    // The equipment dictionary has both item-based and slot-based unequip
+    // overloads. Refresh the expedition bag after either path removes slot 9.
+    [HarmonyPatch]
+    internal static class UnEquipStorageRingByItemPatch
+    {
+        private static MethodBase TargetMethod()
+        {
+            Type type = Runtime.FindType("XiaWorld.NpcEquipData");
+            Type itemType = Runtime.FindType("XiaWorld.ItemThing");
+            if (type == null || itemType == null)
+                return null;
+
+            return AccessTools.Method(type, "UnEquipItem",
+                new Type[] { itemType, typeof(bool), typeof(int) });
+        }
+
+        private static bool Prepare()
+        {
+            try
+            {
+                return TargetMethod() != null;
+            }
+            catch (Exception exception)
+            {
+                Runtime.Log("Skipping item-based unequip refresh patch: " + exception);
+                return false;
+            }
+        }
+
+        private static void Postfix(object[] __args)
+        {
+            if (__args != null && __args.Length > 0 && Runtime.IsStorageRing(__args[0]))
+                Runtime.RefreshFromCurrentExpedition();
+        }
+    }
+
+    [HarmonyPatch]
+    internal static class UnEquipStorageRingBySlotPatch
+    {
+        private static MethodBase TargetMethod()
+        {
+            Type type = Runtime.FindType("XiaWorld.NpcEquipData");
+            Type slotType = Runtime.FindType("XiaWorld.g_emEquipType");
+            if (type == null || slotType == null)
+                return null;
+
+            return AccessTools.Method(type, "UnEquipItem",
+                new Type[] { slotType, typeof(bool), typeof(int) });
+        }
+
+        private static bool Prepare()
+        {
+            try
+            {
+                return TargetMethod() != null;
+            }
+            catch (Exception exception)
+            {
+                Runtime.Log("Skipping slot-based unequip refresh patch: " + exception);
+                return false;
+            }
+        }
+
+        private static void Postfix(object[] __args)
+        {
+            if (__args == null || __args.Length == 0)
+                return;
+
+            if (Runtime.ToInt(__args[0], -1) == Runtime.StorageRingSlot)
+                Runtime.RefreshFromCurrentExpedition();
+        }
+    }
+
 }
