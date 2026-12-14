@@ -7,18 +7,19 @@
 - **Game:** Amazing Cultivation Simulator (ACS), version **1.268**.
 - **Repository:** https://github.com/Arctomachine/ACS-AdventureStorageRings
 - **Branch:** `master`
-- **Current status:** implementation preview committed; not yet compiled or validated in-game.
-- **Owner-approved design:** two-stage crafting; bonus-capacity curve; shared expedition bag receives the sum of bonus slots from rings equipped by entering characters.
-- **Current loader choice:** ModLoaderLite 4.1, used as the Harmony provider for the Lua-loaded C# assembly.
-- **Working source assembly:** user-supplied ACS 1.268 `Assembly-CSharp.dll` was inspected directly. The C# source uses reflection and does not need ACS assemblies as compile-time references. No game installation or test save is available in this environment.
+- **Current status:** first source implementation committed. It is **not yet compiled or validated in-game**.
+- **Owner-approved design:** two-stage crafting; bonus-capacity curve; one ring per character; the shared adventure bag receives the sum of bonuses from rings equipped by entering party members.
+- **Loader:** ModLoaderLite 4.1 provides Harmony. The mod loads its C# assembly from Lua during `OnBeforeInit`.
+- **Inspected game file:** owner-supplied ACS 1.268 `Assembly-CSharp.dll`. The C# project uses reflection for game types and does not need ACS assemblies as compile-time references.
+- **Environment limitation:** no ACS installation/test save, MSBuild/.NET Framework 3.5 targeting pack, Lua interpreter or local ModLoaderLite `0Harmony.dll` is available in this development environment.
 
 ## 2. Functional specification
 
 ### Two-stage crafting
 
-1. **Stage 1 — Storage Ring Base:** normal item crafted at the home/sect crafting table. It has no storage effect and cannot be equipped. Its item properties should follow ordinary ACS crafting.
-2. **Stage 2 — Artifact Crafting:** use the vanilla Sect Crafting Table `Craft → Artifact` flow. ACS performs its normal success, tier and quality calculations.
-3. On success, the output from this specific base item becomes the finished **Storage Ring**, a non-combat item. All unrelated artifact crafting must remain vanilla.
+1. **Stage 1 — Storage Ring Base:** normal item crafted at the home/sect crafting table. It cannot be equipped and has no storage effect. Its tier, quality, material and other supported properties should follow ordinary ACS item crafting.
+2. **Stage 2 — Artifact Crafting:** use the vanilla Sect Crafting Table `Craft → Artifact` flow on the base. ACS performs its normal success, tier and quality calculations.
+3. On success, the output created from this specific base item becomes the finished **Storage Ring**, a non-combat item. All unrelated artifact crafting must remain vanilla.
 4. Only the finished Storage Ring can be equipped.
 5. The finished ring is equipped on an individual character. When characters enter an adventure map, each equipped ring contributes its bonus to the expedition's shared bag.
 
@@ -55,42 +56,45 @@ Example: a party entering with T3 and T8 rings receives 15 + 4 + 18 = **37 slots
 - Existing items in now-inactive slots must remain visible and removable.
 - New loot collection is limited to the currently active capacity.
 - Never overwrite an occupied slot or delete an item as a side effect of capacity changes.
+- The backing array can contain more slots than the current active capacity; the UI exposes active slots plus enough slots to show the highest occupied overflow index.
 
 ## 3. ACS 1.268 assembly findings
 
-These findings are from the supplied `Assembly-CSharp.dll`; they are not guesses based on older documentation.
+These findings are from the supplied `Assembly-CSharp.dll`, not guesses from older documentation. They establish method names/signatures and observed IL, but not runtime behavior after patching.
 
 ### Artifact crafting
 
 - `XiaWorld.ToilRefining.MakeFaBao(bool)` calculates the vanilla crafting outcome and calls `XiaWorld.ThingMgr.AddFaBao(ItemThing, g_emItemLable, float, float, float, bool)`.
-- `ThingMgr.AddFaBao(...)` returns the created `ItemThing` after the vanilla artifact result has been created and its artifact data initialized.
+- `ThingMgr.AddFaBao(...)` returns the created `ItemThing` after vanilla artifact data has been initialized.
+- The final calculated artifact tier is stored in the output `ItemThing.Rate`; quality is available through `GetQuality()`.
 - `MakeFaBao` continues after `AddFaBao`: it copies Feng Shui item data, applies a random artifact name, sets click/author data, conditionally sets God-artifact flags and updates GodPractice data, drops the item, then calls `ToilRefining.AddSpecialAbilities(ItemThing)`.
-- The implementation patches `ThingMgr.AddFaBao` after the vanilla calculation, and converts the result only when the original input's Def name is `ASR_StorageRingBase`.
-- The implementation suppresses combat special abilities and God-artifact registration for the converted ring, and restores the ring display name after vanilla assigns a random artifact name.
-- This is narrowly scoped in source but remains unbuilt and untested in the game. Confirm that final tier, quality, success and failure behavior match vanilla.
+- The source patches `ThingMgr.AddFaBao` after the vanilla calculation, and converts the result only when the original input Def name is `ASR_StorageRingBase`.
+- It changes the output Def to `ASR_StorageRing`, preserves the calculated Rate and quality after item inheritance, clears combat-artifact state, and sets a storage-ring name.
+- Later combat-specific special-ability and God-artifact steps are suppressed for the converted ring. The ring name is restored after vanilla assigns a random artifact name.
+- This is narrowly scoped in source but remains unbuilt and untested in the game. Confirm final tier, quality, success and failure behavior against vanilla.
 
 ### Character equipment
 
-- `XiaWorld.Npc.EquipItem(ItemThing, g_emEquipType)` performs the built-in slot validation and then delegates to `NpcEquipData.EquipItem(ItemThing, g_emEquipType, bool)`.
-- The implementation intercepts that path only for finished Storage Rings, mirrors the native bag bookkeeping, then delegates to `NpcEquipData.EquipItem` using unused enum value **3001**.
-- `NpcEquipData.m_mapEquips` is a `Dictionary<int, ItemThing>`; the custom numeric slot value is persisted by the existing `GetSaveData` / `AfterLoad` routines, which serialize all dictionary entries.
-- `Panel_Equpt.bnts` is a dictionary keyed by `g_emEquipType`. `Panel_Equpt.UpdateDate()` iterates the dictionary and calls `NpcEquipData.GetEquipReal` for each key. `Panel_Equpt.OnClick(EventContext)` reads the enum from the button's `data` field and uses the native unequip path.
-- The implementation adds a UI button for slot 3001 in the equipment panel and uses the native click handler. Its position/icon/interaction still need live UI testing.
-- `ItemThing.CheckCanUse(Npc)` is patched to allow finished Storage Rings.
+- `XiaWorld.Npc.EquipItem(ItemThing, g_emEquipType)` performs the built-in equip flow and delegates storage to `NpcEquipData.EquipItem(ItemThing, g_emEquipType, bool)`.
+- The implementation intercepts that path only for finished Storage Rings and routes them to unused enum numeric value **9**. Values 1–8 are vanilla equipment slots; extra combat artifact slots begin at 80.
+- `NpcEquipData.m_mapEquips` is a `Dictionary<int, ItemThing>`; its existing `GetSaveData` / `AfterLoad` routines serialize/restore dictionary entries, so no additional save schema is required.
+- `Panel_Equpt.bnts` is keyed by `g_emEquipType`. `Panel_Equpt.UpdateDate()` iterates the dictionary and displays the item for each key. `Panel_Equpt.OnClick(EventContext)` reads the enum from the button's `data` field and uses the native equip/unequip flow.
+- The constructor does not register `UI_WindowEquip.m_treasure1`; the patch reuses that existing component, inserts slot 9 in the button map, and connects it to `Panel_Equpt.OnClick`.
+- The patch allows the finished ring through `ItemThing.CheckCanUse(Npc)`, and refreshes expedition capacity after equip and both item-/slot-based unequip overloads.
+- Save/load behavior, UI placement and actual equip/unequip behavior still need live testing.
 
 ### Adventure bag
 
-- `XiaWorld.RPGMapMgr.BAG_COUNT` is 15 in ACS 1.268.
-- `RPGMapMgr.bags` is an `ItemThing[]` initially allocated to the vanilla length.
-- `RPGMapMgr.EnterRPGWorld(List<Npc>, string, string)` receives the entering party. The implementation sums their ring bonuses and expands the array before entry.
-- `RPGMapMgr.PickBagThing(ItemThing)` loops against `bags.Length`; a transpiler replaces the final array-length bound with the active capacity.
-- `RPGMapMgr.AddBagThing(ItemThing, int)` rejects indexes at or above 15; a prefix allows additional indexes only below active capacity, after array expansion, and only if the slot is empty.
-- `RPGMapMgr.DeleBagThing(int, bool, bool)` rejects indexes at or above 15; a transpiler changes that check to the allocated array length so overflow items remain removable.
-- `RPGMapMgr.SerializeBag()` already loops over the array length and serializes occupied slots.
-- `RPGMapMgr.DeserializeBag()` restores saved indexed entries; a prefix expands the array before restoring them.
-- `RPGMapMgr.BagUpdate()` merges the entering NPCs' carried items; the implementation recalculates shared capacity after it runs.
-- `Wnd_RPGMapBags.Uplist()` sets the UI list item count. The implementation updates it to at least active capacity and extends it as needed to show the highest occupied overflow index.
-- `LeaveRPGWorld()` resets active capacity to 15 but deliberately does not shrink the backing array.
+- `XiaWorld.RPGMapMgr.BAG_COUNT` is **15** in ACS 1.268.
+- `RPGMapMgr.bags` is an `ItemThing[]` shared by the expedition, not a separate bag per character.
+- `RPGMapMgr.EnterRPGWorld(List<Npc>, string, string)` receives the entering party. The implementation sums each entering character's ring bonus and expands the backing array before entry.
+- `RPGMapMgr.PickBagThing(ItemThing)` uses `bags.Length` for its loop bound. The source temporarily exposes only the active prefix of the array while the vanilla method runs, then copies changes back and restores the full backing array. This prevents a retained, expanded array from allowing extra loot collection after capacity decreases; the finalizer also refreshes the UI after the full array is restored.
+- `RPGMapMgr.AddBagThing(ItemThing, int)` rejects indexes at or above the vanilla 15-slot limit. A prefix allows additional indexes only below active capacity, after allocation, and only if the slot is empty.
+- `RPGMapMgr.DeleBagThing(int, bool, bool)` has a hard-coded 15-slot guard. A Harmony transpiler replaces that guard with the allocated array length, allowing occupied overflow slots to remain removable. It preserves IL labels and exception blocks.
+- `SerializeBag()` serializes occupied array entries. `DeserializeBag()` restores them by index; a prefix allocates enough array space before restoration.
+- `RPGMapMgr.BagUpdate()` updates the expedition's carried items; the implementation recalculates shared capacity afterward.
+- `Wnd_RPGMapBags.Uplist()` updates the visible item count. The patch displays active slots and extends the list far enough to show the highest occupied overflow index.
+- `LeaveRPGWorld()` resets active capacity to 15 but intentionally does not shrink the backing array.
 
 ## 4. Repository implementation
 
@@ -98,37 +102,45 @@ These findings are from the supplied `Assembly-CSharp.dll`; they are not guesses
 
 - `Mod/Info.json` — ModLoaderLite 4.1 dependency, GameVersion 1.268, current preview version 0.2.
 - `Mod/Settings/ThingDef/Item/ASR_StorageRings.xml` — unfinished base and finished ring ThingDefs. Contains a provisional Stage-1 `BeMade` / `ProduceMode` recipe.
-- `Mod/Scripts/main.lua` — ACS auto-loaded Lua entry point; locates the mod using `ModsMgr.FindMod` and loads the nested bootstrap using xLua's source compiler, following the user's existing SpiritMasterTraitFilter mod pattern.
+- `Mod/Scripts/main.lua` — ACS auto-loaded Lua entry point; locates the mod using `ModsMgr.FindMod` and loads the nested bootstrap using xLua's source compiler, following the pattern in the owner's existing `ACS-SpiritMasterTraitFilter` mod.
 - `Mod/Scripts/AdventureStorageRings/Bootstrap.lua` — registers `OnBeforeInit`, loads `Assemblies/AdventureStorageRings.dll` through the ACS Lua environment and calls `PatchBootstrap.Apply()`.
-- `Mod/Scripts/AdventureStorageRings/Capacity.lua` — standalone pure-Lua tier and party capacity calculation.
-- `Mod/Assemblies/.gitkeep` — keeps the local DLL output directory in the repository; generated DLLs are ignored.
+- `Mod/Scripts/AdventureStorageRings/Capacity.lua` — pure-Lua tier and party capacity calculation.
+- `Mod/Assemblies/.gitkeep` — retains local DLL output directory; generated DLLs are ignored.
+
+### Stage-1 recipe configuration
+
+- Current production building Def name: `HandWorkTable` (based on the published ACS building reference; must be checked against the installed 1.268 definitions or in-game load).
+- Current material category: `MetalBlock`.
+- Current recipe work time: `200`.
+- Current material cost count: `2`.
+- These are provisional development values, not final balance.
 
 ### C# source
 
-- `Source/AdventureStorageRings/AdventureStorageRings.csproj` — .NET Framework 3.5 library with references provided by the local ACS / ModLoaderLite install.
+- `Source/AdventureStorageRings/AdventureStorageRings.csproj` — .NET Framework 3.5 library referencing the local ModLoaderLite Harmony assembly. ACS game types are resolved at runtime via reflection.
 - `PatchBootstrap.cs` — Harmony patch installer.
-- `Runtime.cs` — reflection helpers, equipment lookup, tier calculation, array expansion, artifact output conversion.
+- `Runtime.cs` — reflection helpers, equipment lookup, tier calculation, array expansion, artifact output conversion and bag UI refresh.
 - `Patches/ArtifactPatches.cs` — artifact conversion and non-combat behavior.
-- `Patches/EquipmentPatches.cs` — custom slot, equip validation and UI button.
-- `Patches/AdventureBagPatches.cs` — shared bag capacity and overflow handling.
+- `Patches/EquipmentPatches.cs` — slot 9, equip validation, native UI button and equip/unequip refresh.
+- `Patches/AdventureBagPatches.cs` — party capacity, array view/expansion, collection, deletion, serialization and UI overflow handling.
 
 ### Tests and docs
 
 - `Tests/CapacityTest.lua` — asserts all 12 tier values, ACS 1.268 baseline 15, totals, party aggregation and invalid inputs.
-- `BUILDING.md` — local build/install instructions and known tests.
+- `BUILDING.md` — local build/install instructions and in-game validation checklist.
 - `DEVELOPMENT_SETUP.md` — concise technical state and build prerequisites.
 - `README.md` and `ROADMAP.md` — user/project overview and implementation checklist.
 
 ## 5. Known provisional details and limitations
 
-1. **Not compiled:** this environment lacks MSBuild / C# compiler, the .NET Framework 3.5 targeting pack and the installed ModLoaderLite Harmony assembly. The project no longer requires compile-time references to ACS DLLs. Build locally as documented.
+1. **Not compiled:** this environment lacks MSBuild / C# compiler, the .NET Framework 3.5 targeting pack and the installed ModLoaderLite Harmony assembly. The project does not require ACS DLLs as compile-time references. Build locally as documented.
 2. **Not game-tested:** no ACS installation or test save is available here. Do not treat this preview as a finished playable release.
-3. **Stage-1 building Def:** `Building_HandcraftStation` is provisional. Compare with the exact production-building Def name in the 1.268 installation's `Settings/ThingDef/Building` definitions.
-4. **Recipe balance:** current work cost and metal cost are development placeholders, not approved balance.
-5. **UI layout:** the Storage Ring button is positioned below the horse slot; check for clipping/overlap and assign a proper icon.
-6. **Harmony transpilers:** they have been authored against the observed 1.268 IL patterns but must be verified by building and starting the game. If an expected IL pattern is missing, fail safely and log it.
-7. **Quality/tier transfer:** source copies the calculated output tier and quality after changing the item Def; verify it in game with low/high tiers and quality values.
-8. **Overflow:** array length is not reduced; occupied overflow entries remain visible/removable. Test collection and save/load after ring capacity shrinks.
+3. **Stage-1 building Def:** `HandWorkTable` is based on the community building reference. Confirm it against the exact 1.268 `Settings/ThingDef/Building` definitions or by loading the recipe in-game.
+4. **Recipe balance:** current work time and MetalBlock cost are development placeholders, not approved balance.
+5. **UI layout and visuals:** the button reuses `m_treasure1`; check for clipping/overlap and add a proper ring icon/texture.
+6. **Harmony transpiler:** `DeleBagThing` is patched against the single 15-slot guard observed in the supplied 1.268 IL. Confirm the runtime log reports exactly one replacement. If the expected pattern is absent, update the patch rather than assuming success.
+7. **Tier/quality transfer:** source copies the calculated output tier and quality after changing the item Def; verify low/high tiers and qualities in-game.
+8. **Overflow:** backing array is not reduced; occupied overflow entries remain visible/removable. Test collection, UI refresh and save/load after capacity shrinks.
 
 ## 6. Build requirements
 
@@ -138,7 +150,7 @@ Use a Windows development environment with:
 
 The supplied `Assembly-CSharp.dll` was sufficient for API inspection; it is not required by the reflection-based source project at compile time.
 
-See [BUILDING.md](BUILDING.md). The game binaries and Harmony DLL must remain local and must not be committed.
+See [BUILDING.md](BUILDING.md). Game binaries and Harmony DLL must remain local and must not be committed.
 
 ## 7. Owner decisions
 
@@ -151,8 +163,8 @@ Confirmed:
 - Ring effect applies to adventure maps only.
 
 Still open:
-- Final Stage-1 materials, work cost, output count and production-building Def.
-- Whether to add a custom ring icon/visuals.
+- Final Stage-1 ingredients, work cost, output count and production-building Def.
+- Custom ring icon/visuals.
 - License.
 - Release distribution platform.
 
