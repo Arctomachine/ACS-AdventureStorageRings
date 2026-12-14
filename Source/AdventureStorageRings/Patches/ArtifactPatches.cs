@@ -21,6 +21,19 @@ namespace AdventureStorageRings.Patches
                 new Type[] { item, label, typeof(float), typeof(float), typeof(float), typeof(bool) });
         }
 
+        private static bool Prepare()
+        {
+            try
+            {
+                return TargetMethod() != null;
+            }
+            catch (Exception exception)
+            {
+                Runtime.Log("Skipping patch because its ACS 1.268 target could not be resolved: " + exception);
+                return false;
+            }
+        }
+
         private static void Postfix(object[] __args, object __result)
         {
             if (__args == null || __args.Length == 0)
@@ -45,6 +58,19 @@ namespace AdventureStorageRings.Patches
                 return null;
 
             return AccessTools.Method(type, "AddSpecialAbilities", new Type[] { item });
+        }
+
+        private static bool Prepare()
+        {
+            try
+            {
+                return TargetMethod() != null;
+            }
+            catch (Exception exception)
+            {
+                Runtime.Log("Skipping patch because its ACS 1.268 target could not be resolved: " + exception);
+                return false;
+            }
         }
 
         private static bool Prefix(object __0)
@@ -74,6 +100,19 @@ namespace AdventureStorageRings.Patches
             return AccessTools.Method(type, "UpdateGodFabaoData", Type.EmptyTypes);
         }
 
+        private static bool Prepare()
+        {
+            try
+            {
+                return TargetMethod() != null;
+            }
+            catch (Exception exception)
+            {
+                Runtime.Log("Skipping patch because its ACS 1.268 target could not be resolved: " + exception);
+                return false;
+            }
+        }
+
         private static bool Prefix()
         {
             return !Runtime.IsConvertingStorageRingArtifact;
@@ -92,6 +131,19 @@ namespace AdventureStorageRings.Patches
             return AccessTools.Method(type, "MakeFaBao", new Type[] { typeof(bool) });
         }
 
+        private static bool Prepare()
+        {
+            try
+            {
+                return TargetMethod() != null;
+            }
+            catch (Exception exception)
+            {
+                Runtime.Log("Skipping patch because its ACS 1.268 target could not be resolved: " + exception);
+                return false;
+            }
+        }
+
         private static void Postfix()
         {
             Runtime.EndArtifactConversion();
@@ -108,6 +160,19 @@ namespace AdventureStorageRings.Patches
                 return null;
 
             return AccessTools.Method(type, "SetSpecialFlag", new Type[] { typeof(int), typeof(int) });
+        }
+
+        private static bool Prepare()
+        {
+            try
+            {
+                return TargetMethod() != null;
+            }
+            catch (Exception exception)
+            {
+                Runtime.Log("Skipping patch because its ACS 1.268 target could not be resolved: " + exception);
+                return false;
+            }
         }
 
         private static bool Prefix(object __instance, int __0)
