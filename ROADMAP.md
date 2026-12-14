@@ -2,7 +2,7 @@
 
 This is the approved implementation plan and live checklist. Work through the iterations in order unless a technical discovery requires a documented change. **Before inspecting or changing source, read [CONTEXT.md](CONTEXT.md).** After every material change, update CONTEXT.md and this checklist.
 
-**Current status (14 Dec 2026):** Initial source implementation exists for the two item definitions, Lua capacity calculation, artifact conversion, slot-9 equipment integration, and shared expedition bag expansion/overflow handling. The ACS 1.268 assembly was inspected. The C# project has **not been compiled**, the XML has **not been loaded by ACS**, and no patch has been exercised in-game. The current work is therefore an implementation prototype, not a playable release. See [BUILDING.md](BUILDING.md) and [DEVELOPMENT_SETUP.md](DEVELOPMENT_SETUP.md).
+**Current status (14 Dec 2026):** Initial source implementation and GitHub Actions source validation exist for the two item definitions, Lua capacity calculation, artifact conversion, slot-9 equipment integration, and shared expedition bag expansion/overflow handling. The ACS 1.268 assembly was inspected. The C# project has **not been compiled**, the XML has **not been loaded by ACS**, and no patch has been exercised in-game. The current work is therefore an implementation prototype, not a playable release. See [BUILDING.md](BUILDING.md) and [DEVELOPMENT_SETUP.md](DEVELOPMENT_SETUP.md).
 
 ## Product specification
 
@@ -177,6 +177,8 @@ This is the approved implementation plan and live checklist. Work through the it
 **Goal:** turn the source prototype into a stable playable build.
 
 ### 5.1 Build and load
+- [x] Add GitHub Actions validation for Lua capacity tests, mod metadata JSON and item XML parsing.
+- [ ] Confirm the GitHub Actions validation workflow passes on the default branch.
 - [ ] Build Release with .NET Framework 3.5 targeting pack and local ModLoaderLite Harmony DLL.
 - [ ] Confirm output assembly is placed at `Mod/Assemblies/AdventureStorageRings.dll`.
 - [ ] Install the contents of `Mod/` into a clean ACS mod directory.
