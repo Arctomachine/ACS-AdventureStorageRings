@@ -65,7 +65,7 @@ namespace AdventureStorageRings.Patches
     {
         private static MethodBase TargetMethod()
         {
-            Type type = Runtime.FindType("XiaWorld.GodPractice");
+            Type type = Runtime.FindType("XiaWorld.GodPracticeData");
             if (type == null)
                 return null;
 
