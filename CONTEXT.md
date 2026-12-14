@@ -7,7 +7,7 @@
 - **Game:** Amazing Cultivation Simulator (ACS), version **1.268**.
 - **Repository:** https://github.com/Arctomachine/ACS-AdventureStorageRings
 - **Branch:** `master`
-- **Current status:** first source implementation committed. It is **not yet compiled or validated in-game**.
+- **Current status:** first source implementation and a GitHub Actions source-validation workflow are committed. The Lua capacity tests and metadata/XML validation are automated; the C# project is **not yet compiled** and the mod is **not yet validated in-game**.
 - **Owner-approved design:** two-stage crafting; bonus-capacity curve; one ring per character; the shared adventure bag receives the sum of bonuses from rings equipped by entering party members.
 - **Loader:** ModLoaderLite 4.1 provides Harmony. The mod loads its C# assembly from Lua during `OnBeforeInit`.
 - **Inspected game file:** owner-supplied ACS 1.268 `Assembly-CSharp.dll`. The C# project uses reflection for game types and does not need ACS assemblies as compile-time references.
@@ -127,13 +127,14 @@ These findings are from the supplied `Assembly-CSharp.dll`, not guesses from old
 ### Tests and docs
 
 - `Tests/CapacityTest.lua` — asserts all 12 tier values, ACS 1.268 baseline 15, totals, party aggregation and invalid inputs.
+- `.github/workflows/validate.yml` — runs the Lua 5.1 capacity test and parses `Mod/Info.json` plus the item XML on pushes, pull requests and manual dispatch.
 - `BUILDING.md` — local build/install instructions and in-game validation checklist.
 - `DEVELOPMENT_SETUP.md` — concise technical state and build prerequisites.
 - `README.md` and `ROADMAP.md` — user/project overview and implementation checklist.
 
 ## 5. Known provisional details and limitations
 
-1. **Not compiled:** this environment lacks MSBuild / C# compiler, the .NET Framework 3.5 targeting pack and the installed ModLoaderLite Harmony assembly. The project does not require ACS DLLs as compile-time references. Build locally as documented.
+1. **Not compiled:** this environment lacks MSBuild / C# compiler, the .NET Framework 3.5 targeting pack and the installed ModLoaderLite Harmony assembly. The project does not require ACS DLLs as compile-time references. Build locally as documented. GitHub Actions currently validates Lua, JSON and XML only; it does not compile the C# assembly.
 2. **Not game-tested:** no ACS installation or test save is available here. Do not treat this preview as a finished playable release.
 3. **Stage-1 building Def:** `HandWorkTable` is based on the community building reference. Confirm it against the exact 1.268 `Settings/ThingDef/Building` definitions or by loading the recipe in-game.
 4. **Recipe balance:** current work time and MetalBlock cost are development placeholders, not approved balance.
@@ -168,7 +169,14 @@ Still open:
 - License.
 - Release distribution platform.
 
-## 8. Agent workflow rules
+## 8. Recent review notes
+
+- The approved capacity curve and baseline are now consistent across README, CONTEXT, Lua and the rewritten roadmap: bonuses are 2, 3, 4, 5, 7, 10, 13, 18, 25, 34, 47, 64 and the ACS 1.268 baseline is 15.
+- The roadmap was reconciled with the source: source implementation checkboxes are marked separately from runtime acceptance criteria. Do not treat an authored patch as tested behavior.
+- A CI workflow now runs the pure-Lua capacity tests and checks that the mod metadata JSON and item XML are well-formed.
+- Important runtime risks remain: verify that the direct expanded-index `AddBagThing` path preserves all vanilla bookkeeping; verify the artifact output conversion's item lifecycle; verify the equipment button's FairyGUI event delegate signature; and verify the `DeleBagThing` transpiler replacement count on the live 1.268 runtime.
+
+## 9. Agent workflow rules
 
 - Read this file before repository exploration or code changes.
 - Use targeted assembly and source inspection; do not recursively parse unrelated files.
