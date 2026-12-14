@@ -18,6 +18,19 @@ namespace AdventureStorageRings.Patches
             return AccessTools.Method(type, "CheckCanUse", new Type[] { npcType });
         }
 
+        private static bool Prepare()
+        {
+            try
+            {
+                return TargetMethod() != null;
+            }
+            catch (Exception exception)
+            {
+                Runtime.Log("Skipping patch because its ACS 1.268 target could not be resolved: " + exception);
+                return false;
+            }
+        }
+
         private static bool Prefix(object __instance, ref bool __result)
         {
             if (!Runtime.IsStorageRing(__instance))
@@ -40,6 +53,19 @@ namespace AdventureStorageRings.Patches
                 return null;
 
             return AccessTools.Method(type, "EquipItem", new Type[] { itemType, slotType });
+        }
+
+        private static bool Prepare()
+        {
+            try
+            {
+                return TargetMethod() != null;
+            }
+            catch (Exception exception)
+            {
+                Runtime.Log("Skipping patch because its ACS 1.268 target could not be resolved: " + exception);
+                return false;
+            }
         }
 
         private static bool Prefix(object __instance, object[] __args, ref bool __result)
@@ -86,6 +112,19 @@ namespace AdventureStorageRings.Patches
                 return null;
 
             return AccessTools.Constructor(panelType, new Type[] { windowType });
+        }
+
+        private static bool Prepare()
+        {
+            try
+            {
+                return TargetMethod() != null;
+            }
+            catch (Exception exception)
+            {
+                Runtime.Log("Skipping patch because its ACS 1.268 target could not be resolved: " + exception);
+                return false;
+            }
         }
 
         private static void Postfix(object __instance, object[] __args)
