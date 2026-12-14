@@ -14,14 +14,13 @@ This is still a development preview. It has not been compiled or run inside ACS 
 
 ## Local build dependencies
 
-On the ACS development machine, the project references these local files:
+The owner-supplied Assembly-CSharp.dll was used for API inspection. The C# project uses reflection for game types, so it does not need ACS assemblies at compile time.
 
-1. Amazing Cultivation Simulator_Data/Managed/Assembly-CSharp.dll
-2. Amazing Cultivation Simulator_Data/Managed/Assembly-CSharp-firstpass.dll
-3. Amazing Cultivation Simulator_Data/Managed/UnityEngine.dll
-4. 0Harmony.dll from the installed ModLoaderLite 4.1 folder.
+For a local compile, only these build dependencies are required:
+1. .NET Framework 3.5 targeting pack / compatible MSBuild.
+2. 0Harmony.dll from the installed ModLoaderLite 4.1 folder.
 
-Keep these files local; do not commit them to GitHub. See BUILDING.md for the exact build command.
+Keep 0Harmony.dll local; do not commit it to GitHub. See BUILDING.md for the exact build command.
 
 ## Current implementation paths
 
