@@ -3,8 +3,8 @@
   <List>
     <!--
       Stage 1. Normal crafted item, not equipable and has no storage effect.
-      Recipe values are provisional. Confirm Building_HandcraftStation against
-      the target 1.268 Settings/ThingDef/Building/Building_Production.xml.
+      The handcraft production identifier is HandWorkTable. Work time and
+      material cost are provisional balance values.
     -->
     <ThingDef Type="Item" Name="ASR_StorageRingBase">
       <ThingName>Storage Ring Base</ThingName>
@@ -30,7 +30,7 @@
       <ProduceMode>
         <InitialUnlock>1</InitialUnlock>
         <ProduceBuildings>
-          <li Building="Building_HandcraftStation" Count="1" />
+          <li Building="HandWorkTable" Count="1" />
         </ProduceBuildings>
       </ProduceMode>
     </ThingDef>
