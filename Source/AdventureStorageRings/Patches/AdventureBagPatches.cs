@@ -300,7 +300,10 @@ namespace AdventureStorageRings.Patches
                     instruction.opcode == OpCodes.Ldc_I4_S &&
                     Convert.ToInt32(instruction.operand) == Runtime.VanillaAdventureSlots)
                 {
-                    yield return new CodeInstruction(OpCodes.Call, getLength);
+                    CodeInstruction replacement = new CodeInstruction(OpCodes.Call, getLength);
+                    replacement.labels.AddRange(instruction.labels);
+                    replacement.blocks.AddRange(instruction.blocks);
+                    yield return replacement;
                     replacements++;
                 }
                 else
