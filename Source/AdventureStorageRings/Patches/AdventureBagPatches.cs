@@ -241,6 +241,11 @@ namespace AdventureStorageRings.Patches
 
                 if (!Runtime.SetMember(__instance, "bags", __state))
                     Runtime.Log("ERROR: Could not restore the full adventure-bag array.");
+
+                // Refresh after restoring the backing array so occupied overflow
+                // slots remain visible even if a game event refreshed the UI while
+                // PickBagThing was running against the temporary active view.
+                Runtime.RefreshAdventureBagUi();
             }
 
             return __exception;
