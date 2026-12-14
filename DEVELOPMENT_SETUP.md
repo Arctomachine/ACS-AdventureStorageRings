@@ -1,42 +1,73 @@
-# Development setup and integration requirements
+# Development setup — ACS 1.268
 
-## Current implementation state
+## Current state
 
-The repository now has an initial ACS package skeleton, XML item definitions, and a standalone Lua capacity module with a tier test script.
+The owner supplied:
+- ACS game version **1.268**.
+- Assembly-CSharp.dll from that game version.
 
-The mod is **not yet feature-complete**. The public ACS modding documentation is not sufficient to safely name the artifact-crafting completion method, add a dedicated character equipment slot, or change adventure inventory capacity per character. Those operations must be verified against the target game's installed assemblies and working example definitions before a Harmony patch is written.
+That assembly was inspected to identify the artifact-crafting output path, character equipment storage/UI, and adventure-bag methods. The current repository includes the first Harmony source implementation. **No additional game files need to be uploaded for this source review.**
 
-## Required local files for the next implementation pass
+This is still a development preview. It has not been compiled or run inside ACS because this environment does not contain the user's full local Managed folder, ModLoaderLite's Harmony assembly, MSBuild or an ACS test installation.
 
-Provide these files from the same ACS installation that will be used for testing:
+## Local build dependencies
 
-1. `Amazing Cultivation Simulator_Data/Managed/Assembly-CSharp.dll`
-2. `Amazing Cultivation Simulator_Data/Managed/Assembly-CSharp-firstpass.dll`
-3. Relevant Unity/XLua assemblies from `Amazing Cultivation Simulator_Data/Managed` if they are referenced by the decompiled target types.
-4. The installed `Mods/Example` folder, or at minimum:
-   - `Mods/Example/Info.json`
-   - representative craftable item ThingDefs
-   - normal crafting recipe definitions
-   - artifact-crafting related XML/configuration if present
-5. SpiritVein Loader 1.2's installed mod folder, especially its README, `SpiritVein.json` examples, and sample source project.
+On the ACS development machine, the project references these local files:
 
-Do not upload an entire game installation. The files above are sufficient for targeted API inspection. If binaries cannot be shared, provide the exact game build and decompiler screenshots/text for the identified classes and methods.
+1. Amazing Cultivation Simulator_Data/Managed/Assembly-CSharp.dll
+2. Amazing Cultivation Simulator_Data/Managed/Assembly-CSharp-firstpass.dll
+3. Amazing Cultivation Simulator_Data/Managed/UnityEngine.dll
+4. 0Harmony.dll from the installed ModLoaderLite 4.1 folder.
 
-## How to run the capacity tests
+Keep these files local; do not commit them to GitHub. See BUILDING.md for the exact build command.
 
-With Lua 5.1 or later installed, run from the repository root:
+## Current implementation paths
 
-```sh
-lua Tests/CapacityTest.lua
-```
+- Mod metadata: Mod/Info.json
+- Item definitions and provisional Stage-1 crafting recipe: Mod/Settings/ThingDef/Item/ASR_StorageRings.xml
+- Lua bootstrap: Mod/Scripts/AdventureStorageRings/Bootstrap.lua
+- Capacity helper: Mod/Scripts/AdventureStorageRings/Capacity.lua
+- Harmony source project: Source/AdventureStorageRings/
+- Capacity assertions: Tests/CapacityTest.lua
 
-The test validates all 12 tier bonuses, total capacity with the documented six-slot baseline, invalid tier handling, and custom baseline handling.
+## Technical findings
 
-## Current limitations
+### Artifact crafting
 
-- The XML item definitions are a minimal first-pass schema and still require in-game load validation.
-- Stage-1 crafting recipe is not yet defined because the exact production recipe structure has not been confirmed.
-- Stage-2 artifact output conversion is not yet implemented.
-- The dedicated storage-ring equipment slot and per-character persistence are not yet implemented.
-- Adventure-map inventory capacity is not yet connected to the game. The Lua module currently provides the calculation only.
-- No loader manifest or DLL is included until the correct SpiritVein manifest/API and game method signatures are known.
+ACS 1.268's ToilRefining.MakeFaBao(bool) calls ThingMgr.AddFaBao(ItemThing, g_emItemLable, float, float, float, bool) after its normal artifact calculations. The source patch intercepts the output and changes the Def only when the consumed input is ASR_StorageRingBase. The output tier/quality are copied after the item definition change. The subsequent combat-name/ability/God-artifact steps are also scoped so the ring remains non-combat.
+
+### Equipment
+
+The ring uses custom g_emEquipType value 3001. ACS stores equipment in NpcEquipData.m_mapEquips and serializes all entries via its existing save/load routines. The equipment panel's button dictionary is keyed by the enum. The source patch adds the new button and routes clicks through the native panel callback.
+
+### Adventure bag
+
+ACS 1.268 has a 15-slot bag array. The RPG bag is shared by the entering party, so the active capacity is 15 plus the sum of party ring bonuses. The source patches expand the array, alter active collection bounds, keep overflow entries visible/removable, and update the UI list count.
+
+These mechanisms are verified from the supplied assembly's structure/IL, but source correctness and runtime behavior still require a local build and in-game test.
+
+## Current known provisional details
+
+- Building_HandcraftStation is the proposed Stage-1 production building ID. Confirm it against the local 1.268 Settings/ThingDef/Building definitions; only this exact Def name requires local XML lookup.
+- Stage-1 crafting work/material cost are temporary development values.
+- Equipment button position is placed below the horse slot; check for clipping/overlap.
+- The Harmony transpilers are based on the observed ACS 1.268 IL. Confirm patch application in logs.
+- Lua test runner and ACS itself were unavailable in this environment.
+
+## Capacity tests
+
+Run from the repository root with Lua 5.1+:
+
+    lua Tests/CapacityTest.lua
+
+This checks all 12 tier bonuses, the 15-slot vanilla baseline, totals, party aggregation and invalid inputs.
+
+## First local validation pass
+
+1. Build using BUILDING.md.
+2. Copy the complete Mod folder into the game's Mods directory.
+3. Enable ModLoaderLite and Adventure Storage Rings, with ModLoaderLite loaded first.
+4. Start ACS and inspect logs for missing patch targets or XML errors.
+5. On a copied save, craft one base, artifact-craft it, equip the result and enter an adventure map.
+6. Test an entering party with different ring tiers, then remove/replace a ring and verify that existing bag items remain accessible.
+7. Test save/load while the ring is equipped and while adventure-map bag overflow slots are occupied.
