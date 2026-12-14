@@ -360,7 +360,7 @@ The ring grants bonus slots using:
 - [x] Provisional Stage-1 crafting recipe added; internal building Def name and costs pending local validation.
 - [x] Lua and C# capacity calculations added and independently checked against all 12 tier values.
 - [x] Harmony source patches added for artifact output, dedicated equipment slot, save/load through native dictionary serialization, shared party bag capacity, and overflow handling.
-- [ ] Compile the source project against local ACS 1.268 and ModLoaderLite assemblies.
+- [ ] Compile the source project against the .NET Framework 3.5 targeting pack and local ModLoaderLite 0Harmony.dll (no ACS compile-time references are required).
 - [ ] Test mod load, crafting, artifact output conversion, equipment UI, save/load and adventure bag behavior in ACS.
 - [ ] Iteration 5 — Finalize balance and complete regression/compatibility testing.
 - [ ] Iteration 6 — Release preparation.
