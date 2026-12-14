@@ -4,6 +4,8 @@ using HarmonyLib;
 
 namespace AdventureStorageRings.Patches
 {
+    // ThingMgr.AddFaBao runs after vanilla artifact tier/quality calculations.
+    // Only the ASR base item is converted; all other artifact output is untouched.
     [HarmonyPatch]
     internal static class AddFaBaoPatch
     {
@@ -13,7 +15,7 @@ namespace AdventureStorageRings.Patches
             return AccessTools.Method(type, "AddFaBao");
         }
 
-        private static void Postfix(object[] __args, ref object __result)
+        private static void Postfix(object[] __args, object __result)
         {
             if (__args == null || __args.Length == 0)
                 return;
@@ -37,8 +39,30 @@ namespace AdventureStorageRings.Patches
 
         private static bool Prefix(object __0)
         {
-            // The base game's random combat-artifact abilities are not applicable
-            // to the finished storage ring.
+            if (!Runtime.IsStorageRing(__0))
+                return true;
+
+            // MakeFaBao assigns a random combat-artifact name after AddFaBao.
+            // Replace it here, after the vanilla name assignment, and suppress
+            // combat-specific random abilities for the non-combat ring.
+            Runtime.SetStorageRingDisplayName(__0);
+            return false;
+        }
+    }
+
+    [HarmonyPatch]
+    internal static class GodArtifactRegistrationPatch
+    {
+        private static MethodBase TargetMethod()
+        {
+            Type type = Runtime.FindType("XiaWorld.GodPractice");
+            return AccessTools.Method(type, "UpdateGodFabaoData");
+        }
+
+        private static bool Prefix(object __0)
+        {
+            // Storage rings are not God combat artifacts and must not enter the
+            // GodPractice artifact registry.
             return !Runtime.IsStorageRing(__0);
         }
     }
