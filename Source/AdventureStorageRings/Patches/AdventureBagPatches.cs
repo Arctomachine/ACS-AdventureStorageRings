@@ -233,14 +233,28 @@ namespace AdventureStorageRings.Patches
             if (__state != null)
             {
                 Array activeView = Runtime.GetMember(__instance, "bags") as Array;
-                if (activeView != null)
+                Array restored = __state;
+
+                // A capacity change may have expanded the array while the
+                // temporary view was installed. Preserve the larger length and
+                // all entries in both arrays in that unusual re-entrant case.
+                if (activeView != null && activeView.Length > restored.Length)
                 {
-                    int copyCount = Math.Min(activeView.Length, __state.Length);
-                    Array.Copy(activeView, __state, copyCount);
+                    restored = Array.CreateInstance(
+                        restored.GetType().GetElementType(), activeView.Length);
+                    Array.Copy(__state, restored, __state.Length);
                 }
 
-                if (!Runtime.SetMember(__instance, "bags", __state))
+                if (activeView != null)
+                {
+                    int copyCount = Math.Min(activeView.Length, restored.Length);
+                    Array.Copy(activeView, restored, copyCount);
+                }
+
+                if (!Runtime.SetMember(__instance, "bags", restored))
                     Runtime.Log("ERROR: Could not restore the full adventure-bag array.");
+
+                Runtime.EnsureBagAllocated(Runtime.ActiveCapacity);
 
                 // Refresh after restoring the backing array so occupied overflow
                 // slots remain visible even if a game event refreshed the UI while
