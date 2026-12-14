@@ -98,7 +98,8 @@ These findings are from the supplied `Assembly-CSharp.dll`; they are not guesses
 
 - `Mod/Info.json` — ModLoaderLite 4.1 dependency, GameVersion 1.268, current preview version 0.2.
 - `Mod/Settings/ThingDef/Item/ASR_StorageRings.xml` — unfinished base and finished ring ThingDefs. Contains a provisional Stage-1 `BeMade` / `ProduceMode` recipe.
-- `Mod/Scripts/AdventureStorageRings/Bootstrap.lua` — loads `Assemblies/AdventureStorageRings.dll` through the ACS Lua environment and calls `PatchBootstrap.Apply()`.
+- `Mod/Scripts/main.lua` — ACS auto-loaded Lua entry point; locates the mod using `ModsMgr.FindMod` and loads the nested bootstrap using xLua's source compiler, following the user's existing SpiritMasterTraitFilter mod pattern.
+- `Mod/Scripts/AdventureStorageRings/Bootstrap.lua` — registers `OnBeforeInit`, loads `Assemblies/AdventureStorageRings.dll` through the ACS Lua environment and calls `PatchBootstrap.Apply()`.
 - `Mod/Scripts/AdventureStorageRings/Capacity.lua` — standalone pure-Lua tier and party capacity calculation.
 - `Mod/Assemblies/.gitkeep` — keeps the local DLL output directory in the repository; generated DLLs are ignored.
 
