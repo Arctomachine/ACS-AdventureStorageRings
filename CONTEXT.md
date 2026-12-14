@@ -10,7 +10,7 @@
 - **Current status:** implementation preview committed; not yet compiled or validated in-game.
 - **Owner-approved design:** two-stage crafting; bonus-capacity curve; shared expedition bag receives the sum of bonus slots from rings equipped by entering characters.
 - **Current loader choice:** ModLoaderLite 4.1, used as the Harmony provider for the Lua-loaded C# assembly.
-- **Working source assembly:** user-supplied ACS 1.268 `Assembly-CSharp.dll` at development time. The assembly was inspected directly. No game installation or test save is available in this environment.
+- **Working source assembly:** user-supplied ACS 1.268 `Assembly-CSharp.dll` was inspected directly. The C# source uses reflection and does not need ACS assemblies as compile-time references. No game installation or test save is available in this environment.
 
 ## 2. Functional specification
 
@@ -121,7 +121,7 @@ These findings are from the supplied `Assembly-CSharp.dll`; they are not guesses
 
 ## 5. Known provisional details and limitations
 
-1. **Not compiled:** this environment lacks MSBuild / C# compiler, ACS first-pass references, UnityEngine references and the installed ModLoaderLite Harmony assembly. Build locally as documented.
+1. **Not compiled:** this environment lacks MSBuild / C# compiler, the .NET Framework 3.5 targeting pack and the installed ModLoaderLite Harmony assembly. The project no longer requires compile-time references to ACS DLLs. Build locally as documented.
 2. **Not game-tested:** no ACS installation or test save is available here. Do not treat this preview as a finished playable release.
 3. **Stage-1 building Def:** `Building_HandcraftStation` is provisional. Compare with the exact production-building Def name in the 1.268 installation's `Settings/ThingDef/Building` definitions.
 4. **Recipe balance:** current work cost and metal cost are development placeholders, not approved balance.
@@ -133,9 +133,10 @@ These findings are from the supplied `Assembly-CSharp.dll`; they are not guesses
 ## 6. Build requirements
 
 Use a Windows development environment with:
-- ACS 1.268 `Assembly-CSharp.dll`, `Assembly-CSharp-firstpass.dll`, and `UnityEngine.dll` from `Amazing Cultivation Simulator_Data/Managed`.
 - ModLoaderLite 4.1's `0Harmony.dll`.
-- MSBuild / Visual Studio supporting .NET Framework 3.5 target assemblies.
+- MSBuild / Visual Studio and the .NET Framework 3.5 targeting pack.
+
+The supplied `Assembly-CSharp.dll` was sufficient for API inspection; it is not required by the reflection-based source project at compile time.
 
 See [BUILDING.md](BUILDING.md). The game binaries and Harmony DLL must remain local and must not be committed.
 
