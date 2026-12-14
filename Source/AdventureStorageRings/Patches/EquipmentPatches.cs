@@ -5,6 +5,8 @@ using HarmonyLib;
 
 namespace AdventureStorageRings.Patches
 {
+    // Storage rings are accepted by the ordinary item-use validation, but
+    // are routed to the dedicated unused g_emEquipType value 9.
     [HarmonyPatch]
     internal static class CheckStorageRingCanUsePatch
     {
@@ -26,7 +28,7 @@ namespace AdventureStorageRings.Patches
             }
             catch (Exception exception)
             {
-                Runtime.Log("Skipping patch because its ACS 1.268 target could not be resolved: " + exception);
+                Runtime.Log("Skipping CheckCanUse patch: " + exception);
                 return false;
             }
         }
@@ -41,6 +43,8 @@ namespace AdventureStorageRings.Patches
         }
     }
 
+    // Let Npc.EquipItem perform its normal bag bookkeeping and NpcEquipData
+    // persistence. We only replace the requested slot for our finished ring.
     [HarmonyPatch]
     internal static class EquipStorageRingPatch
     {
@@ -63,44 +67,44 @@ namespace AdventureStorageRings.Patches
             }
             catch (Exception exception)
             {
-                Runtime.Log("Skipping patch because its ACS 1.268 target could not be resolved: " + exception);
+                Runtime.Log("Skipping Npc.EquipItem patch: " + exception);
                 return false;
             }
         }
 
-        private static bool Prefix(object __instance, object[] __args, ref bool __result)
+        private static void Prefix(object[] __args)
         {
             if (__args == null || __args.Length < 2)
-                return true;
+                return;
 
-            object item = __args[0];
-            if (!Runtime.IsStorageRing(item))
-                return true;
+            if (!Runtime.IsStorageRing(__args[0]))
+                return;
 
             object slot = Runtime.GetStorageRingSlotKey();
-            object equip = Runtime.GetMember(__instance, "Equip");
-            if (slot == null || equip == null)
+            if (slot == null)
             {
-                Runtime.Log("ERROR: Could not resolve custom equipment slot.");
-                __result = false;
-                return false;
+                Runtime.Log("ERROR: Could not resolve g_emEquipType value 9.");
+                return;
             }
 
-            // Match Npc.EquipItem's bag bookkeeping before calling its underlying
-            // dictionary-backed equipment operation.
-            object bag = Runtime.GetMember(__instance, "Bag");
-            object inBag = Runtime.Call(bag, "ItemInBag", item);
-            if (!(inBag is bool) || !(bool)inBag)
-                Runtime.Call(bag, "AddItem", item, null);
+            // Do not skip the original method: it performs all ordinary
+            // validation, inventory transfer, events and dictionary writes.
+            __args[1] = slot;
+        }
 
-            Runtime.Call(equip, "EquipItem", item, slot, false);
-            Runtime.RefreshFromCurrentExpedition();
-            Runtime.RefreshEquipmentPanel(__instance);
-            __result = true;
-            return false;
+        private static void Postfix(object[] __args, bool __result)
+        {
+            if (__args != null && __args.Length > 0 &&
+                Runtime.IsStorageRing(__args[0]) && __result)
+            {
+                Runtime.RefreshFromCurrentExpedition();
+            }
         }
     }
 
+    // The generated equipment window already contains an unused m_treasure1
+    // UI_Bnt_EquipItem component. Reuse it instead of constructing a new
+    // FairyGUI component, so the button stays inside the original layout.
     [HarmonyPatch]
     internal static class StorageRingEquipmentButtonPatch
     {
@@ -122,73 +126,50 @@ namespace AdventureStorageRings.Patches
             }
             catch (Exception exception)
             {
-                Runtime.Log("Skipping patch because its ACS 1.268 target could not be resolved: " + exception);
+                Runtime.Log("Skipping equipment-window patch: " + exception);
                 return false;
             }
         }
 
-        private static void Postfix(object __instance, object[] __args)
+        private static void Postfix(object __instance)
         {
             try
             {
-                if (__args == null || __args.Length == 0)
-                    return;
-
                 IDictionary buttons = Runtime.GetMember(__instance, "bnts") as IDictionary;
                 object slot = Runtime.GetStorageRingSlotKey();
-                if (buttons == null || slot == null || buttons.Contains(slot))
+                object window = Runtime.GetMember(__instance, "UIInfo");
+                if (buttons == null || slot == null || window == null || buttons.Contains(slot))
                     return;
 
-                object window = __args[0];
-                Type buttonType = Runtime.FindType("XiaWorld.UI.InGame.UI_Bnt_EquipItem");
-                MethodInfo create = AccessTools.Method(buttonType, "CreateInstance");
-                if (create == null)
+                object button = Runtime.GetMember(window, "m_treasure1");
+                if (button == null)
                 {
-                    Runtime.Log("ERROR: UI_Bnt_EquipItem.CreateInstance was not found.");
+                    Runtime.Log("ERROR: UI_WindowEquip.m_treasure1 is unavailable.");
                     return;
                 }
-
-                object button = create.Invoke(null, null);
-                if (button == null)
-                    return;
 
                 Runtime.SetMember(button, "data", slot);
-
-                // Add a new button below the horse slot. Position is a first-pass
-                // layout and must be checked against the live 1.268 UI dimensions.
-                object anchor = Runtime.GetMember(window, "m_horse");
-                float x = Runtime.ToFloat(Runtime.GetMember(anchor, "x"), 0f);
-                float y = Runtime.ToFloat(Runtime.GetMember(anchor, "y"), 0f);
-                float width = Runtime.ToFloat(Runtime.GetMember(anchor, "width"), 48f);
-                float height = Runtime.ToFloat(Runtime.GetMember(anchor, "height"), 48f);
-
-                Runtime.Call(button, "SetXY", x, y + height + 6f);
-                Runtime.Call(button, "SetSize", width, height);
+                Runtime.SetMember(button, "visible", true);
 
                 object title = Runtime.GetMember(button, "m_title");
-                Runtime.SetMember(title, "text", "Storage Ring");
-
-                MethodInfo addChild = FindAddChild(window.GetType(), button.GetType());
-                if (addChild == null)
-                {
-                    Runtime.Log("ERROR: Could not find FairyGUI AddChild for equipment button.");
-                    return;
-                }
-
-                addChild.Invoke(window, new object[] { button });
+                if (title != null)
+                    Runtime.SetMember(title, "text", "Storage Ring");
 
                 MethodInfo clickMethod = AccessTools.Method(__instance.GetType(), "OnClick");
                 object listener = Runtime.GetMember(button, "onClick");
-                if (clickMethod != null && listener != null)
-                    AttachClickHandler(listener, __instance, clickMethod);
+                if (clickMethod == null || listener == null)
+                {
+                    Runtime.Log("ERROR: Could not resolve equipment button click handler.");
+                    return;
+                }
 
-                // Panel_Equpt.UpdateDate reads this enum-keyed dictionary and
-                // handles both icon binding and normal unequip clicks.
+                AttachClickHandler(listener, __instance, clickMethod);
                 buttons.Add(slot, button);
+                Runtime.Log("Registered the Storage Ring equipment slot using the unused treasure1 UI component.");
             }
             catch (Exception exception)
             {
-                Runtime.Log("Could not add equipment UI slot: " + exception);
+                Runtime.Log("Could not register Storage Ring equipment UI: " + exception);
             }
         }
 
@@ -203,10 +184,12 @@ namespace AdventureStorageRings.Patches
                     continue;
 
                 ParameterInfo[] parameters = methods[i].GetParameters();
-                if (parameters.Length < 1 || !typeof(Delegate).IsAssignableFrom(parameters[0].ParameterType))
+                if (parameters.Length < 1 ||
+                    !typeof(Delegate).IsAssignableFrom(parameters[0].ParameterType))
                     continue;
 
-                Delegate callback = Delegate.CreateDelegate(parameters[0].ParameterType, target, handler);
+                Delegate callback = Delegate.CreateDelegate(
+                    parameters[0].ParameterType, target, handler);
                 object[] arguments = new object[parameters.Length];
                 arguments[0] = callback;
 
@@ -224,24 +207,6 @@ namespace AdventureStorageRings.Patches
             }
 
             Runtime.Log("WARNING: No compatible FairyGUI event Add(delegate, ...) overload was found.");
-        }
-
-        private static MethodInfo FindAddChild(Type parentType, Type childType)
-        {
-            MethodInfo[] methods = parentType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic |
-                BindingFlags.Instance);
-            int i;
-            for (i = 0; i < methods.Length; i++)
-            {
-                if (methods[i].Name != "AddChild")
-                    continue;
-
-                ParameterInfo[] parameters = methods[i].GetParameters();
-                if (parameters.Length == 1 && parameters[0].ParameterType.IsAssignableFrom(childType))
-                    return methods[i];
-            }
-
-            return null;
         }
     }
 }
