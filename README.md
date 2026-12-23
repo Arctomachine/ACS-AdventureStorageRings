@@ -1,13 +1,13 @@
 # ACS — Adventure Storage Rings
 
-A mod for **Amazing Cultivation Simulator 1.268**. It adds two-stage craftable storage rings that increase the shared adventure-map bag capacity according to the rings equipped by the entering party members.
+A mod for **Amazing Cultivation Simulator 1.268**. It adds two-stage craftable storage rings that increase the carrying capacity of the individual character wearing each ring.
 
 ## Player workflow
 
 1. **Craft a Storage Ring Base** at the normal home-map crafting table. This is an ordinary item, not equipable and with no storage effect. Its item properties should follow ACS normal crafting.
 2. **Artifact-craft the base** at the Sect Crafting Table using the normal **Craft → Artifact** operation. The mod hooks the game's artifact-output method after its normal calculation and converts only the output created from `ASR_StorageRingBase` into a finished Storage Ring.
 3. **Equip the finished ring** in the added Storage Ring equipment slot. The unfinished base cannot be equipped.
-4. **Enter an adventure map.** Bonus capacity is the sum of the finished rings equipped by the characters entering the expedition.
+4. **Adventure inventory.** The ring adds cells to the inventory of the character wearing it. Other characters retain their own independent inventories.
 
 Artifact crafting for unrelated items is intended to remain vanilla. The finished ring is intended to be a non-combat item, not a regular combat artifact.
 
@@ -21,7 +21,7 @@ y = 2 	imes 32^{rac{x-1}{11}}
 
 where (x) is the final tier (1–12). Round to nearest integer, with .5 rounded upward.
 
-| Final tier | Bonus slots | Total capacity with ACS 1.268 baseline |
+| Final tier | Bonus slots | Total character cells (6 base) |
 |---:|---:|---:|
 | T1 | 2 | 17 |
 | T2 | 3 | 18 |
@@ -36,7 +36,7 @@ where (x) is the final tier (1–12). Round to nearest integer, with .5 rounded 
 | T11 | 47 | 62 |
 | T12 | 64 | 79 |
 
-ACS 1.268's adventure bag baseline is **15 slots**. The bag is shared by the expedition, so each entering character's equipped ring contributes to the same capacity.
+ACS 1.268 characters have **6 individual inventory cells**. Each ring adds its bonus only to its wearer; bonuses are not pooled across party members.
 
 ## Current implementation status
 
