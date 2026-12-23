@@ -368,6 +368,15 @@ namespace AdventureStorageRings
             if (panel == null || !Object.ReferenceEquals(GetMember(panel, "npc"), npc))
                 return;
 
+            RefreshCurrentCharacterEquipmentUi();
+        }
+
+        internal static void RefreshCurrentCharacterEquipmentUi()
+        {
+            object panel = currentEquipmentPanel;
+            if (panel == null)
+                return;
+
             try
             {
                 Call(panel, "UpdateDate");
