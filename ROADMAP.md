@@ -26,18 +26,18 @@ This is the approved implementation plan and live checklist. Work through the it
 
 | Tier | Bonus | Total with one ring |
 |---:|---:|---:|
-| T1 | 2 | 17 |
-| T2 | 3 | 18 |
-| T3 | 4 | 19 |
-| T4 | 5 | 20 |
-| T5 | 7 | 22 |
-| T6 | 10 | 25 |
-| T7 | 13 | 28 |
-| T8 | 18 | 33 |
-| T9 | 25 | 40 |
-| T10 | 34 | 49 |
-| T11 | 47 | 62 |
-| T12 | 64 | 79 |
+| T1 | 2 | 8 |
+| T2 | 3 | 9 |
+| T3 | 4 | 10 |
+| T4 | 5 | 11 |
+| T5 | 7 | 13 |
+| T6 | 10 | 16 |
+| T7 | 13 | 19 |
+| T8 | 18 | 24 |
+| T9 | 25 | 31 |
+| T10 | 34 | 40 |
+| T11 | 47 | 53 |
+| T12 | 64 | 70 |
 
 ---
 
@@ -71,8 +71,8 @@ This is the approved implementation plan and live checklist. Work through the it
 
 ### 0.4 Equipment and adventure inventory
 - [x] Identify `Npc.EquipItem`, `NpcEquipData.m_mapEquips`, equipment UI construction/click flow and native save/load methods.
-- [x] Identify `RPGMapMgr.bags`, entry/exit, add/pick/delete, serialization and bag UI methods.
-- [x] Confirm ACS 1.268 vanilla adventure bag baseline is 15.
+- [x] Identify `Npc.GetBagCellFree`, `Npc.GetBagCell`, character equipment dictionary cell IDs and character inventory UI methods.
+- [x] Confirm ACS 1.268 has six individual inventory cells per character.
 - [ ] Validate free equipment enum value 9 and the UI component in-game.
 - [ ] Confirm bag collection and deletion bookkeeping for expanded slots.
 - [ ] Confirm behavior when active capacity falls with occupied overflow slots.
@@ -156,9 +156,9 @@ This is the approved implementation plan and live checklist. Work through the it
 - [x] Patch `Npc.GetBagCellFree` and `Npc.GetBagCell` to use the wearer's active cell bound.
 - [x] Expand the native `UI_WindowEquip.m_bagcell` FairyGUI list for the current character.
 - [x] Extend character inventory click/drop ranges to include added and occupied overflow cells.
-- [x] Preserve existing equipped dictionary entries when capacity decreases..
+- [x] Preserve existing equipped dictionary entries when capacity decreases.
 - [ ] Compile and verify every patch target resolves.
-- [ ] Verify collection and deletion bookkeeping for indexes 15 and above.
+- [ ] Verify inventory assignment and removal for character cell IDs above 2006.
 - [ ] Verify UI display and drag/drop behavior for expanded slots.
 - [ ] Verify save/load with occupied overflow slots.
 - [ ] Verify capacity reduction never hides, overwrites or deletes existing items.
