@@ -126,7 +126,7 @@ These findings are from the supplied `Assembly-CSharp.dll`, not guesses from old
 
 ### Tests and docs
 
-- `Tests/CapacityTest.lua` — asserts all 12 tier values, ACS 1.268 baseline 15, totals, party aggregation and invalid inputs.
+- `Tests/CapacityTest.lua` — asserts all 12 tier values, ACS 1.268 baseline 15, totals, per-character ring calculation and invalid inputs.
 - `.github/workflows/validate.yml` — runs the Lua 5.1 capacity test and parses `Mod/Info.json` plus the item XML on pushes, pull requests and manual dispatch.
 - `BUILDING.md` — local build/install instructions and in-game validation checklist.
 - `DEVELOPMENT_SETUP.md` — concise technical state and build prerequisites.
