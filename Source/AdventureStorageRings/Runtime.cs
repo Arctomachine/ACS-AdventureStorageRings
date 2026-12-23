@@ -10,13 +10,14 @@ namespace AdventureStorageRings
         internal const string BaseDefName = "ASR_StorageRingBase";
         internal const string RingDefName = "ASR_StorageRing";
         internal const int StorageRingSlot = 9;
-        internal const int VanillaAdventureSlots = 15;
+        internal const int VanillaCharacterBagCells = 6;
+        internal const int FirstCharacterBagCell = 2001;
+        internal const int MaxCharacterBagCells = VanillaCharacterBagCells + 64;
         internal const int MinTier = 1;
         internal const int MaxTier = 12;
-        internal const int MaxPartyMembers = 12;
 
-        private static int activeCapacity = VanillaAdventureSlots;
         private static bool convertingStorageRingArtifact;
+        private static object currentEquipmentPanel;
 
         internal static bool IsConvertingStorageRingArtifact
         {
@@ -26,16 +27,6 @@ namespace AdventureStorageRings
         internal static void EndArtifactConversion()
         {
             convertingStorageRingArtifact = false;
-        }
-
-        internal static int ActiveCapacity
-        {
-            get
-            {
-                return activeCapacity < VanillaAdventureSlots
-                    ? VanillaAdventureSlots
-                    : activeCapacity;
-            }
         }
 
         internal static Type FindType(string fullName)
@@ -190,21 +181,6 @@ namespace AdventureStorageRings
             }
         }
 
-        internal static float ToFloat(object value, float fallback)
-        {
-            if (value == null)
-                return fallback;
-
-            try
-            {
-                return Convert.ToSingle(value);
-            }
-            catch
-            {
-                return fallback;
-            }
-        }
-
         internal static string GetDefName(object thing)
         {
             object def = GetMember(thing, "def");
@@ -258,8 +234,7 @@ namespace AdventureStorageRings
             object map = GetMember(equip, "m_mapEquips");
             IDictionary dictionary = map as IDictionary;
 
-            // NpcEquipData.m_mapEquips is Dictionary<int, ItemThing> in ACS 1.268.
-            // Slot 9 is unused by vanilla (Horse is 8; extra artifact slots begin at 80).
+            // ACS 1.268 stores equipment in Dictionary<int, ItemThing>.
             if (dictionary == null || !dictionary.Contains(StorageRingSlot))
                 return null;
 
@@ -271,183 +246,136 @@ namespace AdventureStorageRings
             return GetBonusSlots(GetRingTier(GetEquippedRing(npc)));
         }
 
-        internal static int GetPartyBonus(IEnumerable npcs)
+        // Every Npc owns an independent equipment dictionary. A ring only
+        // changes the cell range of the character wearing that ring.
+        internal static int GetNpcBagCellCount(object npc)
         {
-            if (npcs == null)
+            int count = VanillaCharacterBagCells + GetNpcRingBonus(npc);
+            if (count < VanillaCharacterBagCells)
+                count = VanillaCharacterBagCells;
+            if (count > MaxCharacterBagCells)
+                count = MaxCharacterBagCells;
+            return count;
+        }
+
+        // Exclusive upper bound: vanilla's six cells are 2001..2006, so 2007
+        // remains the original loop terminator.
+        internal static int GetNpcBagCellEnd(object npc)
+        {
+            return FirstCharacterBagCell + GetNpcBagCellCount(npc);
+        }
+
+        private static int GetHighestOccupiedBagCellCount(object npc)
+        {
+            object equip = GetMember(npc, "Equip");
+            object map = GetMember(equip, "m_mapEquips");
+            IDictionary dictionary = map as IDictionary;
+            if (dictionary == null)
                 return 0;
 
-            int total = 0;
-            int members = 0;
-            foreach (object npc in npcs)
+            int highestCount = 0;
+            foreach (DictionaryEntry entry in dictionary)
             {
-                if (members >= MaxPartyMembers)
-                    break;
+                int cell = ToInt(entry.Key, 0);
+                if (entry.Value == null ||
+                    cell < FirstCharacterBagCell ||
+                    cell >= FirstCharacterBagCell + MaxCharacterBagCells)
+                    continue;
 
-                total += GetNpcRingBonus(npc);
-                members++;
+                int count = cell - 2000;
+                if (count > highestCount)
+                    highestCount = count;
             }
 
-            return total;
+            return highestCount;
         }
 
-        internal static object GetRpgManager()
+        // UI and destructive drop operations include occupied overflow cells,
+        // even after a ring is removed and active capacity becomes smaller.
+        internal static int GetNpcBagCellDisplayCount(object npc)
         {
-            Type type = FindType("XiaWorld.RPGMapMgr");
-            return GetStaticMember(type, "Instance");
+            return Math.Max(GetNpcBagCellCount(npc), GetHighestOccupiedBagCellCount(npc));
         }
 
-        internal static Array GetBagArray()
+        internal static int GetNpcBagCellDisplayEnd(object npc)
         {
-            object manager = GetRpgManager();
-            return GetMember(manager, "bags") as Array;
+            return FirstCharacterBagCell + GetNpcBagCellDisplayCount(npc);
         }
 
-        internal static int GetAllocatedBagLength()
+        internal static int GetNpcBagCellDropEnd(object npc)
         {
-            Array bags = GetBagArray();
-            return bags == null ? VanillaAdventureSlots : bags.Length;
+            return GetNpcBagCellDisplayEnd(npc);
         }
 
-        internal static int GetActiveBagCapacity()
+        internal static int GetPanelBagCellDisplayEnd(object panel)
         {
-            return ActiveCapacity;
+            return GetNpcBagCellDisplayEnd(GetMember(panel, "npc"));
         }
 
-        internal static void SetActiveCapacityFromNpcs(IEnumerable npcs)
+        internal static int GetPanelBagCellClickMax(object panel)
         {
-            activeCapacity = VanillaAdventureSlots + GetPartyBonus(npcs);
-            EnsureBagAllocated(activeCapacity);
-            RefreshAdventureBagUi();
+            // OnClick uses an inclusive greater-than guard. The highest actual
+            // cell ID is 2000 + displayed cell count.
+            return 2000 + GetNpcBagCellDisplayCount(GetMember(panel, "npc"));
         }
 
-        internal static void ResetActiveCapacity()
+        internal static void PrepareCharacterBagCellUi(object panel)
         {
-            // Intentionally do not shrink bags. Existing over-capacity items must
-            // remain visible and removable after a ring is removed or a trip ends.
-            activeCapacity = VanillaAdventureSlots;
-            RefreshAdventureBagUi();
+            if (panel == null)
+                return;
+
+            currentEquipmentPanel = panel;
+            object npc = GetMember(panel, "npc");
+            if (npc == null)
+                return;
+
+            object ui = GetMember(panel, "UIInfo");
+            object list = GetMember(ui, "m_bagcell");
+            if (list == null)
+            {
+                Log("WARNING: UI_WindowEquip.m_bagcell was not found.");
+                return;
+            }
+
+            Array children = Call(list, "GetChildren") as Array;
+            int currentCount = children == null
+                ? ToInt(GetMember(list, "numItems"), VanillaCharacterBagCells)
+                : children.Length;
+            int requiredCount = GetNpcBagCellDisplayCount(npc);
+
+            // Never remove UI cells here. If capacity falls, occupied overflow
+            // cells stay rendered and can still be clicked/removed.
+            if (requiredCount <= currentCount)
+                return;
+
+            object isVirtualValue = GetMember(list, "_virtual");
+            bool isVirtual = isVirtualValue != null && Convert.ToBoolean(isVirtualValue);
+            if (isVirtual && GetMember(list, "itemRenderer") == null)
+            {
+                Log("ERROR: Cannot expand virtual m_bagcell list without an item renderer.");
+                return;
+            }
+
+            if (!SetMember(list, "numItems", requiredCount))
+                Log("ERROR: Could not expand UI_WindowEquip.m_bagcell to " + requiredCount + " cells.");
+            else
+                Log("Expanded character inventory UI to " + requiredCount + " cells.");
         }
 
-        internal static void RefreshAdventureBagUi()
+        internal static void RefreshCharacterEquipmentUi(object npc)
         {
+            object panel = currentEquipmentPanel;
+            if (panel == null || !Object.ReferenceEquals(GetMember(panel, "npc"), npc))
+                return;
+
             try
             {
-                Type windowType = FindType("Wnd_RPGMapBags");
-                object window = GetStaticMember(windowType, "Instance");
-                Call(window, "Uplist");
+                Call(panel, "UpdateDate");
             }
             catch (Exception exception)
             {
-                Log("Could not refresh adventure bag UI: " + exception);
+                Log("Could not refresh character inventory UI: " + exception);
             }
-        }
-
-        internal static void EnsureBagAllocated(int required)
-        {
-            int maximum = VanillaAdventureSlots + MaxPartyMembers * 64;
-            if (required < VanillaAdventureSlots)
-                required = VanillaAdventureSlots;
-            if (required > maximum)
-                required = maximum;
-
-            object manager = GetRpgManager();
-            if (manager == null)
-                return;
-
-            Array oldArray = GetMember(manager, "bags") as Array;
-            if (oldArray == null || oldArray.Length >= required)
-                return;
-
-            Type elementType = oldArray.GetType().GetElementType();
-            Array newArray = Array.CreateInstance(elementType, required);
-            Array.Copy(oldArray, newArray, oldArray.Length);
-
-            if (!SetMember(manager, "bags", newArray))
-                Log("ERROR: Could not replace RPGMapMgr.bags with expanded array.");
-        }
-
-        internal static void EnsureBagCanLoadSavedItems()
-        {
-            RefreshFromCurrentExpedition();
-
-            Type mapType = FindType("XiaWorld.RPGMapMgr");
-            object rpgNow = GetStaticMember(mapType, "RPGNow");
-            object packs = GetMember(rpgNow, "itemPacks");
-            IEnumerable entries = packs as IEnumerable;
-            if (entries == null)
-            {
-                EnsureBagAllocated(ActiveCapacity);
-                return;
-            }
-
-            int highestIndex = -1;
-            foreach (object entry in entries)
-            {
-                int index = ToInt(GetMember(entry, "Key"), -1);
-                if (index > highestIndex)
-                    highestIndex = index;
-            }
-
-            EnsureBagAllocated(Math.Max(ActiveCapacity, highestIndex + 1));
-        }
-
-        internal static void RefreshFromCurrentExpedition()
-        {
-            Type mapType = FindType("XiaWorld.RPGMapMgr");
-            object rpgNow = GetStaticMember(mapType, "RPGNow");
-            object baseNpcs = GetMember(rpgNow, "BaseEnterNpcs");
-            IEnumerable entries = baseNpcs as IEnumerable;
-
-            if (entries == null)
-            {
-                ResetActiveCapacity();
-                return;
-            }
-
-            Type managerType = FindType("XiaWorld.ThingMgr");
-            object thingManager = GetStaticMember(managerType, "Instance");
-            int bonus = 0;
-            int members = 0;
-
-            foreach (object entry in entries)
-            {
-                if (members >= MaxPartyMembers)
-                    break;
-
-                int npcId = ToInt(GetMember(entry, "Key"), 0);
-                if (npcId == 0)
-                    continue;
-
-                object npc = Call(thingManager, "FindThingByID", npcId);
-                bonus += GetNpcRingBonus(npc);
-                members++;
-            }
-
-            activeCapacity = VanillaAdventureSlots + bonus;
-            EnsureBagAllocated(activeCapacity);
-            RefreshAdventureBagUi();
-        }
-
-        internal static int GetBagDisplayCount()
-        {
-            EnsureBagAllocated(ActiveCapacity);
-            Array bags = GetBagArray();
-            if (bags == null)
-                return ActiveCapacity;
-
-            int displayCount = ActiveCapacity;
-            int i;
-            for (i = bags.Length - 1; i >= 0; i--)
-            {
-                if (bags.GetValue(i) != null)
-                {
-                    if (i + 1 > displayCount)
-                        displayCount = i + 1;
-                    break;
-                }
-            }
-
-            return displayCount;
         }
 
         internal static void SetStorageRingDisplayName(object item)
