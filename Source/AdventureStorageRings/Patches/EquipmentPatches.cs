@@ -92,12 +92,12 @@ namespace AdventureStorageRings.Patches
             __args[1] = slot;
         }
 
-        private static void Postfix(object[] __args, bool __result)
+        private static void Postfix(object __instance, object[] __args, bool __result)
         {
             if (__args != null && __args.Length > 0 &&
                 Runtime.IsStorageRing(__args[0]) && __result)
             {
-                Runtime.RefreshFromCurrentExpedition();
+                Runtime.RefreshCharacterEquipmentUi(__instance);
             }
         }
     }
@@ -241,7 +241,7 @@ namespace AdventureStorageRings.Patches
         private static void Postfix(object[] __args)
         {
             if (__args != null && __args.Length > 0 && Runtime.IsStorageRing(__args[0]))
-                Runtime.RefreshFromCurrentExpedition();
+                Runtime.RefreshCurrentCharacterEquipmentUi();
         }
     }
 
@@ -278,7 +278,7 @@ namespace AdventureStorageRings.Patches
                 return;
 
             if (Runtime.ToInt(__args[0], -1) == Runtime.StorageRingSlot)
-                Runtime.RefreshFromCurrentExpedition();
+                Runtime.RefreshCurrentCharacterEquipmentUi();
         }
     }
 
