@@ -42,6 +42,89 @@ namespace AdventureStorageRings.Patches
         }
     }
 
+        // Replace vanilla's restricted-mode test (2000..2007) with an
+        // explicit allow check for the Storage Ring slot plus this character's
+        // visible personal inventory cells. Other equipment slots stay blocked.
+        internal static IEnumerable<CodeInstruction> ReplaceRestrictedClickRange(
+            IEnumerable<CodeInstruction> instructions,
+            MethodInfo replacement,
+            string patchName)
+        {
+            List<CodeInstruction> source = new List<CodeInstruction>(instructions);
+            int upperIndex = -1;
+            int lowerIndex = -1;
+            int i;
+
+            for (i = 2; i + 1 < source.Count; i++)
+            {
+                if (source[i].opcode == OpCodes.Ldc_I4 &&
+                    source[i].operand is int &&
+                    (int)source[i].operand == 2007 &&
+                    source[i - 2].opcode == OpCodes.Ldloc_0 &&
+                    source[i - 1].opcode == OpCodes.Ldfld &&
+                    (source[i + 1].opcode == OpCodes.Bgt || source[i + 1].opcode == OpCodes.Bgt_S))
+                {
+                    upperIndex = i;
+                    break;
+                }
+            }
+
+            if (upperIndex >= 0)
+            {
+                for (i = upperIndex + 1; i + 1 < source.Count; i++)
+                {
+                    if (source[i].opcode == OpCodes.Ldc_I4 &&
+                        source[i].operand is int &&
+                        (int)source[i].operand == 2000 &&
+                        source[i - 2].opcode == OpCodes.Ldloc_0 &&
+                        source[i - 1].opcode == OpCodes.Ldfld &&
+                        (source[i + 1].opcode == OpCodes.Blt || source[i + 1].opcode == OpCodes.Blt_S))
+                    {
+                        lowerIndex = i;
+                        break;
+                    }
+                }
+            }
+
+            if (upperIndex < 0 || lowerIndex < 0 || replacement == null)
+            {
+                Runtime.Log("WARNING: " + patchName + " could not locate the expected restricted-mode slot range.");
+                foreach (CodeInstruction instruction in source)
+                    yield return instruction;
+                yield break;
+            }
+
+            int start = upperIndex - 2;
+            int end = lowerIndex + 1;
+            object rejectTarget = source[upperIndex + 1].operand;
+
+            CodeInstruction loadPanel = new CodeInstruction(OpCodes.Ldarg_0);
+            for (i = start; i <= end; i++)
+            {
+                loadPanel.labels.AddRange(source[i].labels);
+                loadPanel.blocks.AddRange(source[i].blocks);
+            }
+
+            List<CodeInstruction> replacementBlock = new List<CodeInstruction>();
+            replacementBlock.Add(loadPanel);
+            replacementBlock.Add(new CodeInstruction(OpCodes.Ldloc_0));
+            replacementBlock.Add(new CodeInstruction(OpCodes.Ldfld, source[upperIndex - 1].operand));
+            replacementBlock.Add(new CodeInstruction(OpCodes.Conv_I4));
+            replacementBlock.Add(new CodeInstruction(OpCodes.Call, replacement));
+            replacementBlock.Add(new CodeInstruction(OpCodes.Brfalse, rejectTarget));
+
+            for (i = 0; i < start; i++)
+                yield return source[i];
+
+            for (i = 0; i < replacementBlock.Count; i++)
+                yield return replacementBlock[i];
+
+            for (i = end + 1; i < source.Count; i++)
+                yield return source[i];
+
+            Runtime.Log("Patched " + patchName + " to allow Storage Ring slot 9 and active/overflow personal bag cells.");
+        }
+
     [HarmonyPatch]
     internal static class NpcGetBagCellFreePatch
     {
@@ -111,9 +194,8 @@ namespace AdventureStorageRings.Patches
         }
     }
 
-    // m_bagcell is a native FairyGUI.GList. Increasing numItems uses its
-    // configured default item, so Panel_Equpt.UpdateDate can register the new
-    // children in bnts and attach its normal tooltip/click handlers.
+    // m_bagcell is a regular FairyGUI.GList. The prefix creates native pooled
+    // default-item children before UpdateDate registers and binds them.
     [HarmonyPatch]
     internal static class CharacterBagCellUiPatch
     {
@@ -169,10 +251,10 @@ namespace AdventureStorageRings.Patches
 
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {
-            return CharacterBagCellTranspiler.ReplaceCellEnd(
+            return CharacterBagCellTranspiler.ReplaceRestrictedClickRange(
                 instructions,
-                AccessTools.Method(typeof(Runtime), "GetPanelBagCellClickMax"),
-                "Panel_Equpt.OnClick cell range");
+                AccessTools.Method(typeof(Runtime), "IsPanelEquipmentClickAllowed"),
+                "Panel_Equpt.OnClick restricted slot range");
         }
     }
 }
