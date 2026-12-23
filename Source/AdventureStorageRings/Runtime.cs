@@ -319,6 +319,17 @@ namespace AdventureStorageRings
             return 2000 + GetNpcBagCellDisplayCount(GetMember(panel, "npc"));
         }
 
+        internal static bool IsPanelEquipmentClickAllowed(object panel, int slot)
+        {
+            // Vanilla's restricted-mode path allows only its bag-cell range.
+            // Preserve that behavior for personal cells, including occupied
+            // overflow cells, and explicitly permit the custom ring slot.
+            if (slot == StorageRingSlot)
+                return true;
+
+            return slot >= 2000 && slot <= GetPanelBagCellClickMax(panel);
+        }
+
         internal static void PrepareCharacterBagCellUi(object panel)
         {
             if (panel == null)
