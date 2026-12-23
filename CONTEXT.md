@@ -8,7 +8,7 @@
 - **Repository:** https://github.com/Arctomachine/ACS-AdventureStorageRings
 - **Branch:** `master`
 - **Current status:** first source implementation and a GitHub Actions source-validation workflow are committed. The Lua capacity tests and metadata/XML validation are automated; the C# project is **not yet compiled** and the mod is **not yet validated in-game**.
-- **Owner-approved design:** two-stage crafting; bonus-capacity curve; one ring per character; the shared adventure bag receives the sum of bonuses from rings equipped by entering party members.
+- **Owner-approved design:** two-stage crafting; bonus-capacity curve; one ring per character; each ring expands only the wearer's own six-cell inventory.
 - **Loader:** ModLoaderLite 4.1 provides Harmony. The mod loads its C# assembly from Lua during `OnBeforeInit`.
 - **Inspected game file:** owner-supplied ACS 1.268 `Assembly-CSharp.dll`. The C# project uses reflection for game types and does not need ACS assemblies as compile-time references.
 - **Environment limitation:** no ACS installation/test save, MSBuild/.NET Framework 3.5 targeting pack, Lua interpreter or local ModLoaderLite `0Harmony.dll` is available in this development environment.
@@ -29,26 +29,26 @@
 
 - Tier is the final artifact tier, integer 1–12.
 - Round to nearest integer, with .5 upward (`floor(value + 0.5)`).
-- ACS 1.268 adventure bag baseline is **15 slots** (`RPGMapMgr.BAG_COUNT`).
-- Total expedition bag capacity is 15 + sum of all entering characters' ring bonuses.
+- ACS 1.268 character inventory baseline is **6 cells per character**.
+- Total character capacity is 6 + the bonus from that character's equipped ring; party members do not pool capacity.
 - Quality is preserved through artifact crafting but does not affect capacity.
 
 | Final tier | Bonus slots | Total with one ring (baseline 15) |
 |---:|---:|---:|
-| T1 | 2 | 17 |
-| T2 | 3 | 18 |
-| T3 | 4 | 19 |
-| T4 | 5 | 20 |
-| T5 | 7 | 22 |
-| T6 | 10 | 25 |
-| T7 | 13 | 28 |
-| T8 | 18 | 33 |
-| T9 | 25 | 40 |
-| T10 | 34 | 49 |
-| T11 | 47 | 62 |
-| T12 | 64 | 79 |
+| T1 | 2 | 8 |
+| T2 | 3 | 9 |
+| T3 | 4 | 10 |
+| T4 | 5 | 11 |
+| T5 | 7 | 13 |
+| T6 | 10 | 16 |
+| T7 | 13 | 19 |
+| T8 | 18 | 24 |
+| T9 | 25 | 31 |
+| T10 | 34 | 40 |
+| T11 | 47 | 53 |
+| T12 | 64 | 70 |
 
-Example: a party entering with T3 and T8 rings receives 15 + 4 + 18 = **37 slots**.
+Example: a character wearing a T3 ring has 6 + 4 = **10 cells**; another character wearing T8 has 6 + 18 = **24 cells**.
 
 ### Inventory safety
 
@@ -83,18 +83,13 @@ These findings are from the supplied `Assembly-CSharp.dll`, not guesses from old
 - The patch allows the finished ring through `ItemThing.CheckCanUse(Npc)`, and refreshes expedition capacity after equip and both item-/slot-based unequip overloads.
 - Save/load behavior, UI placement and actual equip/unequip behavior still need live testing.
 
-### Adventure bag
+### Character inventory cells
 
-- `XiaWorld.RPGMapMgr.BAG_COUNT` is **15** in ACS 1.268.
-- `RPGMapMgr.bags` is an `ItemThing[]` shared by the expedition, not a separate bag per character.
-- `RPGMapMgr.EnterRPGWorld(List<Npc>, string, string)` receives the entering party. The implementation sums each entering character's ring bonus and expands the backing array before entry.
-- `RPGMapMgr.PickBagThing(ItemThing)` uses `bags.Length` for its loop bound. The source temporarily exposes only the active prefix of the array while the vanilla method runs, then copies changes back and restores the full backing array. This prevents a retained, expanded array from allowing extra loot collection after capacity decreases; the finalizer also refreshes the UI after the full array is restored.
-- `RPGMapMgr.AddBagThing(ItemThing, int)` rejects indexes at or above the vanilla 15-slot limit. A prefix allows additional indexes only below active capacity, after allocation, and only if the slot is empty.
-- `RPGMapMgr.DeleBagThing(int, bool, bool)` has a hard-coded 15-slot guard. A Harmony transpiler replaces that guard with the allocated array length, allowing occupied overflow slots to remain removable. It preserves IL labels and exception blocks.
-- `SerializeBag()` serializes occupied array entries. `DeserializeBag()` restores them by index; a prefix allocates enough array space before restoration.
-- `RPGMapMgr.BagUpdate()` updates the expedition's carried items; the implementation recalculates shared capacity afterward.
-- `Wnd_RPGMapBags.Uplist()` updates the visible item count. The patch displays active slots and extends the list far enough to show the highest occupied overflow index.
-- `LeaveRPGWorld()` resets active capacity to 15 but intentionally does not shrink the backing array.
+- `XiaWorld.Npc.GetBagCellFree()` and `XiaWorld.Npc.GetBagCell()` iterate the character's equipment dictionary using cell IDs starting at **2001** and an exclusive upper bound of **2007**. This confirms six individual inventory cells per character.
+- These cells are held in `NpcEquipData.m_mapEquips`, the same native dictionary used for equipment and save/load. They are not entries in `RPGMapMgr.bags`.
+- The character equipment UI contains `UI_WindowEquip.m_bagcell`, a FairyGUI `GList`. Its `numItems` setter creates or removes children through the configured item renderer/provider.
+- The implementation calculates `6 + bonus(tier)` independently for each character, expands the current character's UI list, and patches the free-cell and lookup loops to use that character's active cell bound.
+- The current patch also attempts to extend click/drop ranges and preserves occupied overflow entries when capacity decreases. Exact UI method boundaries and all transpiler matches still require confirmation against the complete IL report and runtime testing.
 
 ## 4. Repository implementation
 
