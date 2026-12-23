@@ -49,19 +49,15 @@ Keep local game binaries and `0Harmony.dll` out of Git. See [BUILDING.md](BUILDI
 - Equip and both item/slot-based unequip paths refresh the current expedition capacity.
 - The UI layout and actual equip/unequip behavior still need live testing.
 
-### Adventure bag
+### Character inventory cells
 
-- `RPGMapMgr.BAG_COUNT` is **15** in ACS 1.268.
-- `RPGMapMgr.bags` is an `ItemThing[]` shared by the expedition, not a separate bag per character.
-- `EnterRPGWorld(List<Npc>, string, string)` receives the entering party. The implementation sums the bonus from each entering character's equipped ring.
-- `PickBagThing(ItemThing)` uses `bags.Length` for its loop bound. The source temporarily exposes only the active prefix of the array while the vanilla method runs, then copies changes back and restores the full array. This prevents a larger retained backing array from allowing extra loot collection after capacity decreases.
-- `AddBagThing(ItemThing, int)` rejects indexes at or above the vanilla 15-slot limit. A prefix allows additional indexes only below active capacity, after allocation, and only if the slot is empty.
-- `DeleBagThing(int, bool, bool)` has a hard-coded 15-slot guard. A transpiler replaces that guard with the allocated array length, allowing occupied overflow slots to remain removable.
-- `SerializeBag()` serializes occupied array entries. `DeserializeBag()` restores them by index; a prefix allocates enough array space before restoration.
-- `Wnd_RPGMapBags.Uplist()` updates the visible item count. The patch displays active slots and extends the list far enough to show the highest occupied overflow index.
-- `LeaveRPGWorld()` resets active capacity to 15 but intentionally does not shrink the backing array.
+- `Npc.GetBagCellFree()` and `Npc.GetBagCell()` iterate the character's equipment dictionary using cell IDs starting at **2001** and an exclusive upper bound of **2007**. This confirms six independent native inventory cells per character.
+- The inventory cells are stored in the character's `NpcEquipData.m_mapEquips` dictionary, the same native structure used by equipment and save/load. They are not entries in `RPGMapMgr.bags`.
+- The character equipment UI contains `UI_WindowEquip.m_bagcell`, a FairyGUI `GList`. Its `numItems` setter creates or removes child cells using the configured item renderer/provider; the existing `Panel_Equpt.UpdateDate` logic can then bind those children to the character's equipment dictionary.
+- The source now calculates `6 + bonus(tier)` independently for each character, expands the current character's UI list, and patches the free-cell and lookup loops to use that character's capacity.
+- UI click/drop bounds are also extended. Occupied overflow cells are included in display/removal ranges after a ring is removed; new free-cell lookup uses only the active ring-derived range.
 
-These findings are based on the uploaded assembly. Runtime behavior and transpiler application still require local testing.
+These findings are based on the supplied IL excerpts and earlier assembly inspection. The exact `Panel_Equpt` method boundaries, transpiler matches, UI renderer behavior, and runtime inventory behavior still require confirmation in-game.
 
 ## First local validation pass
 
