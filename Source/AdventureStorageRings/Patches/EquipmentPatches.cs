@@ -43,6 +43,48 @@ namespace AdventureStorageRings.Patches
         }
     }
 
+    // Slot 9 is a non-consumable equipment slot. Do not let the generic
+    // right-click item-use handler open a use confirmation for the ring.
+    [HarmonyPatch]
+    internal static class StorageRingRightClickPatch
+    {
+        private static MethodBase TargetMethod()
+        {
+            Type panelType = Runtime.FindType("Panel_Equpt");
+            Type eventType = Runtime.FindType("FairyGUI.EventContext");
+            if (panelType == null || eventType == null)
+                return null;
+
+            return AccessTools.Method(panelType, "OnRightClick", new Type[] { eventType });
+        }
+
+        private static bool Prepare()
+        {
+            try
+            {
+                return TargetMethod() != null;
+            }
+            catch (Exception exception)
+            {
+                Runtime.Log("Skipping Storage Ring right-click patch: " + exception);
+                return false;
+            }
+        }
+
+        private static bool Prefix(object[] __args)
+        {
+            if (__args == null || __args.Length == 0 || __args[0] == null)
+                return true;
+
+            object sender = Runtime.GetMember(__args[0], "sender");
+            object data = Runtime.GetMember(sender, "data");
+            if (Runtime.ToInt(data, -1) == Runtime.StorageRingSlot)
+                return false;
+
+            return true;
+        }
+    }
+
     // Let Npc.EquipItem perform its normal bag bookkeeping and NpcEquipData
     // persistence. We only replace the requested slot for our finished ring.
     [HarmonyPatch]
