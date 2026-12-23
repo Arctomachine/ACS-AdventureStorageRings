@@ -23,18 +23,18 @@ where (x) is the final tier (1–12). Round to nearest integer, with .5 rounded 
 
 | Final tier | Bonus slots | Total character cells (6 base) |
 |---:|---:|---:|
-| T1 | 2 | 17 |
-| T2 | 3 | 18 |
-| T3 | 4 | 19 |
-| T4 | 5 | 20 |
-| T5 | 7 | 22 |
-| T6 | 10 | 25 |
-| T7 | 13 | 28 |
-| T8 | 18 | 33 |
-| T9 | 25 | 40 |
-| T10 | 34 | 49 |
-| T11 | 47 | 62 |
-| T12 | 64 | 79 |
+| T1 | 2 | 8 |
+| T2 | 3 | 9 |
+| T3 | 4 | 10 |
+| T4 | 5 | 11 |
+| T5 | 7 | 13 |
+| T6 | 10 | 16 |
+| T7 | 13 | 19 |
+| T8 | 18 | 24 |
+| T9 | 25 | 31 |
+| T10 | 34 | 40 |
+| T11 | 47 | 53 |
+| T12 | 64 | 70 |
 
 ACS 1.268 characters have **6 individual inventory cells**. Each ring adds its bonus only to its wearer; bonuses are not pooled across party members.
 
@@ -45,12 +45,12 @@ ACS 1.268 characters have **6 individual inventory cells**. Each ring adds its b
 The repository contains:
 - ACS 1.268 mod metadata and a two-item XML definition.
 - A provisional Stage-1 crafting definition using ACS `BeMade` / `ProduceMode` fields.
-- A Lua capacity module and tests for all twelve tiers and party aggregation.
+- A Lua capacity module and tests for all twelve tiers using the six-cell per-character baseline.
 - A .NET Framework 3.5 Harmony project with patches targeting methods inspected in the supplied ACS 1.268 `Assembly-CSharp.dll`.
 - Lua bootstrap code to load the patch assembly through ModLoaderLite.
 - Build and local testing instructions.
 
-The Harmony source covers artifact output conversion, the additional equipment slot, shared party capacity, array expansion, UI slot count and safe access to over-capacity items. It still needs to be built on a machine with the ACS managed assemblies and ModLoaderLite, then tested in ACS. The Stage-1 production-building Def name and crafting balance values are provisional.
+The Harmony source covers artifact output conversion, the additional equipment slot, per-character inventory capacity, dynamic UI cell count and safe access to occupied overflow cells. It still needs to be built on a machine with the ACS managed assemblies and ModLoaderLite, then tested in ACS. The Stage-1 production-building Def name and crafting balance values are provisional.
 
 See [BUILDING.md](BUILDING.md) to compile, [CONTEXT.md](CONTEXT.md) for assembly findings and limitations, and [ROADMAP.md](ROADMAP.md) for remaining implementation work.
 
