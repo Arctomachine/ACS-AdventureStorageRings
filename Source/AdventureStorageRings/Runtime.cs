@@ -337,60 +337,78 @@ namespace AdventureStorageRings
                 return;
             }
 
-            Array children = Call(list, "GetChildren") as Array;
-            int currentCount = children == null
-                ? ToInt(GetMember(list, "numItems"), VanillaCharacterBagCells)
-                : children.Length;
-            int requiredCount = GetNpcBagCellDisplayCount(npc);
-
-            // Never remove UI cells. Occupied overflow cells must stay visible
-            // and removable after the ring that created the capacity is removed.
-            if (requiredCount > currentCount)
+            Type buttonType = FindType("XiaWorld.UI.InGame.UI_Bnt_EquipItem");
+            Type slotType = FindType("XiaWorld.g_emEquipType");
+            IDictionary buttons = GetMember(panel, "bnts") as IDictionary;
+            if (buttonType == null || slotType == null || !slotType.IsEnum || buttons == null)
             {
-                object isVirtualValue = GetMember(list, "_virtual");
-                bool isVirtual = isVirtualValue != null && Convert.ToBoolean(isVirtualValue);
-                if (isVirtual && GetMember(list, "itemRenderer") == null)
-                {
-                    Log("ERROR: Cannot expand virtual m_bagcell list without an item renderer.");
-                    return;
-                }
+                Log("ERROR: Could not resolve Panel_Equpt.bnts, equipment enum or bag-cell button type.");
+                return;
+            }
 
-                if (!SetMember(list, "numItems", requiredCount))
-                {
-                    Log("ERROR: Could not expand UI_WindowEquip.m_bagcell to " + requiredCount + " cells.");
-                    return;
-                }
+            Array children = Call(list, "GetChildren") as Array;
+            if (children == null)
+            {
+                Log("ERROR: m_bagcell.GetChildren() did not return an array.");
+                return;
+            }
 
-                children = Call(list, "GetChildren") as Array;
-                if (children == null)
+            int currentCount = children.Length;
+            int requiredCount = GetNpcBagCellDisplayCount(npc);
+            if (requiredCount > MaxCharacterBagCells)
+                requiredCount = MaxCharacterBagCells;
+
+            // m_bagcell is a regular GList in the 1.268 generated equipment
+            // window. GList.numItems only creates items for virtual lists;
+            // create additional regular-list children from the list's own
+            // default item so they retain the game's native button component.
+            object virtualValue = GetMember(list, "_virtual");
+            bool isVirtual = virtualValue != null && Convert.ToBoolean(virtualValue);
+            if (requiredCount > currentCount && isVirtual)
+            {
+                Log("ERROR: m_bagcell is virtual; refusing an unverified virtual-list expansion.");
+                return;
+            }
+
+            string defaultItem = Convert.ToString(GetMember(list, "defaultItem"));
+            if (requiredCount > currentCount && String.IsNullOrEmpty(defaultItem))
+            {
+                Log("ERROR: m_bagcell has no defaultItem; cannot create native inventory cells safely.");
+                return;
+            }
+
+            int i;
+            for (i = currentCount; i < requiredCount; i++)
+            {
+                object child = Call(list, "AddItemFromPool");
+                if (child == null || !buttonType.IsInstanceOfType(child))
                 {
-                    Log("ERROR: Expanded m_bagcell did not return a child array.");
+                    if (child != null)
+                        Call(list, "RemoveChildToPool", child);
+
+                    Log("ERROR: m_bagcell default item did not create UI_Bnt_EquipItem at cell index " + i + ".");
                     return;
                 }
             }
 
-            IDictionary buttons = GetMember(panel, "bnts") as IDictionary;
-            Type slotType = FindType("XiaWorld.g_emEquipType");
-            Type buttonType = FindType("XiaWorld.UI.InGame.UI_Bnt_EquipItem");
-            if (buttons == null || slotType == null || !slotType.IsEnum || buttonType == null)
+            children = Call(list, "GetChildren") as Array;
+            if (children == null)
             {
-                Log("ERROR: Could not resolve Panel_Equpt.bnts or its bag-cell types.");
+                Log("ERROR: m_bagcell.GetChildren() failed after adding inventory cells.");
                 return;
             }
 
             // Panel_Equpt's constructor registers the six prefab children once.
-            // New GList children are created later, so register them explicitly
-            // before the original UpdateDate iterates bnts and attaches native
-            // tooltip, click and right-click behavior.
+            // Any cells created after construction must be registered here
+            // before the original UpdateDate iterates bnts and binds handlers.
             int childCount = Math.Min(children.Length, MaxCharacterBagCells);
-            int i;
             for (i = 0; i < childCount; i++)
             {
                 object child = children.GetValue(i);
                 if (child == null || !buttonType.IsInstanceOfType(child))
                 {
                     if (i >= VanillaCharacterBagCells)
-                        Log("ERROR: m_bagcell child " + i + " is not a UI_Bnt_EquipItem; extra cells cannot be registered.");
+                        Log("ERROR: m_bagcell child " + i + " is not a UI_Bnt_EquipItem.");
                     continue;
                 }
 
@@ -405,8 +423,7 @@ namespace AdventureStorageRings
                 SetMember(child, "visible", i < requiredCount);
             }
 
-            // FairyGUI lists can fold invisible children out of their layout;
-            // this keeps inactive empty overflow cells from leaving blank gaps.
+            // Preserve a contiguous layout when empty overflow cells are hidden.
             SetMember(list, "foldInvisibleItems", true);
         }
 
