@@ -40,7 +40,6 @@ namespace AdventureStorageRings.Patches
             else
                 Runtime.Log("Patched " + patchName + " with character-specific cell bounds.");
         }
-    }
 
         // Replace vanilla's restricted-mode test (2000..2007) with an
         // explicit allow check for the Storage Ring slot plus this character's
@@ -98,12 +97,23 @@ namespace AdventureStorageRings.Patches
             int end = lowerIndex + 1;
             object rejectTarget = source[upperIndex + 1].operand;
 
-            CodeInstruction loadPanel = new CodeInstruction(OpCodes.Ldarg_0);
-            for (i = start; i <= end; i++)
+            // A branch may enter this range only at its first instruction in
+            // the ACS 1.268 method. Refuse to rewrite if the matched interior
+            // contains another branch target or exception boundary.
+            for (i = start + 1; i <= end; i++)
             {
-                loadPanel.labels.AddRange(source[i].labels);
-                loadPanel.blocks.AddRange(source[i].blocks);
+                if (source[i].labels.Count > 0 || source[i].blocks.Count > 0)
+                {
+                    Runtime.Log("WARNING: " + patchName + " found an interior control-flow boundary; leaving the original method unchanged.");
+                    foreach (CodeInstruction instruction in source)
+                        yield return instruction;
+                    yield break;
+                }
             }
+
+            CodeInstruction loadPanel = new CodeInstruction(OpCodes.Ldarg_0);
+            loadPanel.labels.AddRange(source[start].labels);
+            loadPanel.blocks.AddRange(source[start].blocks);
 
             List<CodeInstruction> replacementBlock = new List<CodeInstruction>();
             replacementBlock.Add(loadPanel);
@@ -124,6 +134,7 @@ namespace AdventureStorageRings.Patches
 
             Runtime.Log("Patched " + patchName + " to allow Storage Ring slot 9 and active/overflow personal bag cells.");
         }
+    }
 
     [HarmonyPatch]
     internal static class NpcGetBagCellFreePatch
