@@ -2,7 +2,7 @@
 
 This is the approved implementation plan and live checklist. Work through the iterations in order unless a technical discovery requires a documented change. **Before inspecting or changing source, read [CONTEXT.md](CONTEXT.md).** After every material change, update CONTEXT.md and this checklist.
 
-**Current status (14 Dec 2026):** Initial source implementation and GitHub Actions source validation exist for the two item definitions, Lua capacity calculation, artifact conversion, slot-9 equipment integration, and shared expedition bag expansion/overflow handling. The ACS 1.268 assembly was inspected. The C# project has **not been compiled**, the XML has **not been loaded by ACS**, and no patch has been exercised in-game. The current work is therefore an implementation prototype, not a playable release. See [BUILDING.md](BUILDING.md) and [DEVELOPMENT_SETUP.md](DEVELOPMENT_SETUP.md).
+**Current status (14 Dec 2026):** Initial source implementation and GitHub Actions source validation exist for the two item definitions, Lua capacity calculation, artifact conversion, slot-9 equipment integration, and per-character inventory expansion/overflow handling. The ACS 1.268 assembly was inspected. The C# project has **not been compiled**, the XML has **not been loaded by ACS**, and no patch has been exercised in-game. The current work is therefore an implementation prototype, not a playable release. See [BUILDING.md](BUILDING.md) and [DEVELOPMENT_SETUP.md](DEVELOPMENT_SETUP.md).
 
 ## Product specification
 
@@ -12,7 +12,7 @@ This is the approved implementation plan and live checklist. Work through the it
 2. Put the base through the vanilla Sect Crafting Table **Craft → Artifact** flow. Vanilla artifact success/failure, tier and quality calculations must remain authoritative.
 3. On success, only this item's output becomes the custom non-combat **Storage Ring**. Unrelated artifact crafting remains vanilla.
 4. Equip one finished ring per character in the dedicated Storage Ring slot.
-5. When characters enter an adventure map, their equipped ring bonuses add to the shared adventure bag capacity.
+5. A finished ring adds capacity only to the inventory of the character wearing it.
 
 ### Capacity
 
@@ -20,8 +20,8 @@ This is the approved implementation plan and live checklist. Work through the it
 
 - Tier is the final artifact tier, integer 1–12.
 - Quality is preserved but does not affect capacity.
-- ACS 1.268 adventure bag baseline: **15 slots**.
-- Total expedition capacity = 15 + the sum of bonuses for entering party members.
+- ACS 1.268 character inventory baseline: **6 cells per character**.
+- Total character capacity = 6 + the bonus from that character's equipped ring. No party-wide aggregation.
 - Do not shrink the backing array when active capacity falls. Existing overflow items must remain visible and removable; new collection must obey current active capacity.
 
 | Tier | Bonus | Total with one ring |
@@ -147,28 +147,25 @@ This is the approved implementation plan and live checklist. Work through the it
 
 ---
 
-## Iteration 4 — Shared adventure bag capacity
+## Iteration 4 — Per-character adventure inventory capacity
 
-**Goal:** apply the sum of equipped rings from the entering party to the shared adventure bag.
+**Goal:** expand each character's own six-cell inventory according to that character's equipped ring.
 
 - [x] Add the tier formula and round-half-up logic in Lua and C#.
-- [x] Add party aggregation for the entering expedition.
-- [x] Add backing-array expansion without shrinking.
-- [x] Add a scoped active-array view for vanilla `PickBagThing` collection bounds.
-- [x] Add an expanded-slot path in `AddBagThing`.
-- [x] Add a deletion transpiler for the inspected hard-coded vanilla 15-slot guard.
-- [x] Add pre-deserialization allocation based on saved occupied indexes.
-- [x] Add bag UI count handling to expose active slots and occupied overflow slots.
-- [x] Add reset to vanilla active capacity on adventure exit.
+- [x] Calculate each wearer's capacity independently from their equipped ring.
+- [x] Patch `Npc.GetBagCellFree` and `Npc.GetBagCell` to use the wearer's active cell bound.
+- [x] Expand the native `UI_WindowEquip.m_bagcell` FairyGUI list for the current character.
+- [x] Extend character inventory click/drop ranges to include added and occupied overflow cells.
+- [x] Preserve existing equipped dictionary entries when capacity decreases..
 - [ ] Compile and verify every patch target resolves.
 - [ ] Verify collection and deletion bookkeeping for indexes 15 and above.
 - [ ] Verify UI display and drag/drop behavior for expanded slots.
 - [ ] Verify save/load with occupied overflow slots.
 - [ ] Verify capacity reduction never hides, overwrites or deletes existing items.
-- [ ] Verify no-ring parties remain at 15 slots.
-- [ ] Verify mixed-tier parties and the maximum supported party size.
+- [ ] Verify characters without rings remain at 6 cells.
+- [ ] Verify different ring tiers produce independent cell counts on different characters.
 
-**Deliverable:** shared bag capacity follows the equipped rings of the entering party and safely handles capacity changes.
+**Deliverable:** each character's inventory follows only their own equipped ring and preserves occupied overflow cells.
 
 ---
 
@@ -192,9 +189,9 @@ This is the approved implementation plan and live checklist. Work through the it
 - [ ] Stage-2 craft: success, failure, tier, quality, material/provenance and combat-artifact suppression.
 - [ ] Unrelated artifact craft regression test.
 - [ ] Equip/replace/unequip on home map.
-- [ ] Multiple party members with different ring tiers.
+- [ ] Multiple characters with different ring tiers and independent inventories.
 - [ ] Adventure entry and exit with/without rings.
-- [ ] Loot collection at capacity and after capacity reduction.
+- [ ] Character inventory pickup at capacity and after capacity reduction.
 - [ ] Overflow item visibility, removal, save and reload.
 - [ ] UI refresh after equip/unequip and map transitions.
 - [ ] Test copied saves only; record reproducible bugs and logs.
