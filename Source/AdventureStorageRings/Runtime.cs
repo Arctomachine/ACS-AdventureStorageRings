@@ -343,23 +343,71 @@ namespace AdventureStorageRings
                 : children.Length;
             int requiredCount = GetNpcBagCellDisplayCount(npc);
 
-            // Never remove UI cells here. If capacity falls, occupied overflow
-            // cells stay rendered and can still be clicked/removed.
-            if (requiredCount <= currentCount)
-                return;
-
-            object isVirtualValue = GetMember(list, "_virtual");
-            bool isVirtual = isVirtualValue != null && Convert.ToBoolean(isVirtualValue);
-            if (isVirtual && GetMember(list, "itemRenderer") == null)
+            // Never remove UI cells. Occupied overflow cells must stay visible
+            // and removable after the ring that created the capacity is removed.
+            if (requiredCount > currentCount)
             {
-                Log("ERROR: Cannot expand virtual m_bagcell list without an item renderer.");
+                object isVirtualValue = GetMember(list, "_virtual");
+                bool isVirtual = isVirtualValue != null && Convert.ToBoolean(isVirtualValue);
+                if (isVirtual && GetMember(list, "itemRenderer") == null)
+                {
+                    Log("ERROR: Cannot expand virtual m_bagcell list without an item renderer.");
+                    return;
+                }
+
+                if (!SetMember(list, "numItems", requiredCount))
+                {
+                    Log("ERROR: Could not expand UI_WindowEquip.m_bagcell to " + requiredCount + " cells.");
+                    return;
+                }
+
+                children = Call(list, "GetChildren") as Array;
+                if (children == null)
+                {
+                    Log("ERROR: Expanded m_bagcell did not return a child array.");
+                    return;
+                }
+            }
+
+            IDictionary buttons = GetMember(panel, "bnts") as IDictionary;
+            Type slotType = FindType("XiaWorld.g_emEquipType");
+            Type buttonType = FindType("XiaWorld.UI.InGame.UI_Bnt_EquipItem");
+            if (buttons == null || slotType == null || !slotType.IsEnum || buttonType == null)
+            {
+                Log("ERROR: Could not resolve Panel_Equpt.bnts or its bag-cell types.");
                 return;
             }
 
-            if (!SetMember(list, "numItems", requiredCount))
-                Log("ERROR: Could not expand UI_WindowEquip.m_bagcell to " + requiredCount + " cells.");
-            else
-                Log("Expanded character inventory UI to " + requiredCount + " cells.");
+            // Panel_Equpt's constructor registers the six prefab children once.
+            // New GList children are created later, so register them explicitly
+            // before the original UpdateDate iterates bnts and attaches native
+            // tooltip, click and right-click behavior.
+            int childCount = Math.Min(children.Length, MaxCharacterBagCells);
+            int i;
+            for (i = 0; i < childCount; i++)
+            {
+                object child = children.GetValue(i);
+                if (child == null || !buttonType.IsInstanceOfType(child))
+                {
+                    if (i >= VanillaCharacterBagCells)
+                        Log("ERROR: m_bagcell child " + i + " is not a UI_Bnt_EquipItem; extra cells cannot be registered.");
+                    continue;
+                }
+
+                object slot = Enum.ToObject(slotType, FirstCharacterBagCell + i);
+                if (!buttons.Contains(slot))
+                {
+                    buttons.Add(slot, child);
+                    Log("Registered character bag UI cell " + (FirstCharacterBagCell + i) + ".");
+                }
+
+                SetMember(child, "data", slot);
+                SetMember(child, "visible", i < requiredCount);
+            }
+
+            // FairyGUI lists can fold invisible children out of their layout;
+            // this keeps inactive empty overflow cells from leaving blank gaps.
+            SetMember(list, "foldInvisibleItems", true);
         }
 
         internal static void RefreshCharacterEquipmentUi(object npc)
