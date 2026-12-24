@@ -1,23 +1,21 @@
-using System;
-using System.Reflection;
-using HarmonyLib;
-
 namespace AdventureStorageRings
 {
     public static class PatchBootstrap
     {
-        private static bool applied;
-        private static Harmony harmony;
+        private static bool initialized;
 
         public static void Apply()
         {
-            if (applied)
+            if (initialized)
                 return;
 
-            harmony = new Harmony("Arctomachine.ACS.AdventureStorageRings");
-            harmony.PatchAll(Assembly.GetExecutingAssembly());
-            applied = true;
-            Runtime.Log("Harmony patches installed for ACS 1.268.");
+            initialized = true;
+
+            // ModLoaderLite 4.1 has already discovered and installed the
+            // HarmonyPatch classes in this assembly under its assembly owner
+            // ID (Arctomachine.AdventureStorageRings). Calling PatchAll here
+            // would install every patch a second time under another owner.
+            Runtime.Log("ModLoaderLite-installed Harmony patches are active; duplicate PatchAll skipped.");
         }
     }
 }
