@@ -30,7 +30,10 @@
       <ProduceMode>
         <InitialUnlock>1</InitialUnlock>
         <ProduceBuildings>
-          <li Building="HandWorkTable" Count="1" />
+          <li>
+            <Building>HandWorkTable</Building>
+            <Count>1</Count>
+          </li>
         </ProduceBuildings>
       </ProduceMode>
     </ThingDef>
