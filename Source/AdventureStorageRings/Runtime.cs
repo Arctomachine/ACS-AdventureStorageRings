@@ -318,6 +318,15 @@ namespace AdventureStorageRings
             return FirstCharacterBagCell + GetNpcBagCellCount(npc);
         }
 
+        // NpcEquipData.GetEquipAll uses this instance's owner to determine
+        // how far it should scan personal inventory cells. Include occupied
+        // overflow cells so carry-out tracking can see every stored item.
+        internal static int GetEquipDataBagCellDisplayEnd(object equipData)
+        {
+            object npc = GetMember(equipData, "me");
+            return GetNpcBagCellDisplayEnd(npc);
+        }
+
 
         private static int GetHighestOccupiedBagCellCount(object npc)
         {
