@@ -116,11 +116,15 @@ namespace AdventureStorageRings.Patches
 
         private static void Prefix(object[] __args)
         {
-            if (__args == null || __args.Length < 2)
+            if (__args == null || __args.Length < 2 || __args[0] == null)
                 return;
 
-            if (!Runtime.IsStorageRing(__args[0]))
+            string defName = Runtime.GetDefName(__args[0]);
+            if (defName != Runtime.RingDefName)
                 return;
+
+            int requestedSlot = Runtime.ToInt(__args[1], -1);
+            Runtime.Log("EquipItem Prefix: Storage Ring detected; requested slot=" + requestedSlot + ".");
 
             object slot = Runtime.GetStorageRingSlotKey();
             if (slot == null)
@@ -132,15 +136,26 @@ namespace AdventureStorageRings.Patches
             // Do not skip the original method: it performs all ordinary
             // validation, inventory transfer, events and dictionary writes.
             __args[1] = slot;
+            Runtime.Log("EquipItem Prefix: redirected Storage Ring to slot " +
+                Runtime.ToInt(slot, -1) + ".");
         }
 
         private static void Postfix(object __instance, object[] __args, bool __result)
         {
-            if (__args != null && __args.Length > 0 &&
-                Runtime.IsStorageRing(__args[0]) && __result)
-            {
+            if (__args == null || __args.Length == 0 || __args[0] == null ||
+                Runtime.GetDefName(__args[0]) != Runtime.RingDefName)
+                return;
+
+            object stored = Runtime.GetEquippedRing(__instance);
+            string storedDef = stored == null ? "<null>" : Runtime.GetDefName(stored);
+            int storedTier = stored == null ? 0 : Runtime.ToInt(Runtime.GetMember(stored, "Rate"), 0);
+
+            Runtime.Log("EquipItem Postfix: result=" + __result +
+                ", slot9 item=" + storedDef + ", tier=" + storedTier +
+                ", same object=" + Object.ReferenceEquals(stored, __args[0]) + ".");
+
+            if (__result)
                 Runtime.RefreshCharacterEquipmentUi(__instance);
-            }
         }
     }
 
@@ -311,7 +326,10 @@ namespace AdventureStorageRings.Patches
         private static void Postfix(object[] __args)
         {
             if (__args != null && __args.Length > 0 && Runtime.IsStorageRing(__args[0]))
+            {
+                Runtime.Log("UnEquipItem(item): Storage Ring was removed from its equipment slot.");
                 Runtime.RefreshCurrentCharacterEquipmentUi();
+            }
         }
     }
 
@@ -348,7 +366,10 @@ namespace AdventureStorageRings.Patches
                 return;
 
             if (Runtime.ToInt(__args[0], -1) == Runtime.StorageRingSlot)
+            {
+                Runtime.Log("UnEquipItem(slot): Storage Ring slot 9 was cleared.");
                 Runtime.RefreshCurrentCharacterEquipmentUi();
+            }
         }
     }
 
