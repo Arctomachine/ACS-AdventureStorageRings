@@ -393,12 +393,149 @@ namespace AdventureStorageRings
             return slot >= 2000 && slot <= GetPanelBagCellClickMax(panel);
         }
 
+        // The equipment panel can be rebuilt/reused across map transitions.
+        // Revalidate the custom slot every time UpdateDate runs instead of
+        // relying exclusively on the constructor postfix.
+        internal static bool EnsureStorageRingEquipmentButton(object panel)
+        {
+            if (panel == null)
+                return false;
+
+            try
+            {
+                IDictionary buttons = GetMember(panel, "bnts") as IDictionary;
+                object slot = GetStorageRingSlotKey();
+                object window = GetMember(panel, "UIInfo");
+                Type buttonType = FindType("XiaWorld.UI.InGame.UI_Bnt_EquipItem");
+                if (buttons == null || slot == null || window == null || buttonType == null)
+                {
+                    Log("WARNING: Cannot validate Storage Ring button: panel controls are not ready.");
+                    return false;
+                }
+
+                object button = buttons.Contains(slot) ? buttons[slot] : null;
+                if (button != null && !buttonType.IsInstanceOfType(button))
+                {
+                    Log("WARNING: Slot 9 dictionary entry is not a UI_Bnt_EquipItem; replacing it.");
+                    button = null;
+                }
+
+                // Recover a button already parented to the window if the
+                // dictionary was rebuilt without its slot-9 entry.
+                if (button == null)
+                {
+                    Array windowChildren = Call(window, "GetChildren") as Array;
+                    if (windowChildren != null)
+                    {
+                        int childIndex;
+                        for (childIndex = 0; childIndex < windowChildren.Length; childIndex++)
+                        {
+                            object candidate = windowChildren.GetValue(childIndex);
+                            if (candidate == null || !buttonType.IsInstanceOfType(candidate))
+                                continue;
+
+                            if (ToInt(GetMember(candidate, "data"), -1) == StorageRingSlot)
+                            {
+                                button = candidate;
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                object list = GetMember(window, "m_bagcell");
+                if (button == null)
+                {
+                    if (list == null)
+                    {
+                        Log("WARNING: Cannot create Storage Ring button: m_bagcell is missing.");
+                        return false;
+                    }
+
+                    object virtualValue = GetMember(list, "_virtual");
+                    if (virtualValue != null && Convert.ToBoolean(virtualValue))
+                    {
+                        Log("WARNING: Cannot create Storage Ring button from a virtual inventory list.");
+                        return false;
+                    }
+
+                    string defaultItem = Convert.ToString(GetMember(list, "defaultItem"));
+                    if (String.IsNullOrEmpty(defaultItem))
+                    {
+                        Log("WARNING: Cannot create Storage Ring button: inventory list has no defaultItem.");
+                        return false;
+                    }
+
+                    button = Call(list, "AddItemFromPool");
+                    if (button == null || !buttonType.IsInstanceOfType(button))
+                    {
+                        if (button != null)
+                            Call(list, "RemoveChildToPool", button);
+
+                        Log("ERROR: AddItemFromPool did not create UI_Bnt_EquipItem for the Storage Ring.");
+                        return false;
+                    }
+                }
+
+                object parent = GetMember(button, "parent");
+                if (!Object.ReferenceEquals(parent, window))
+                {
+                    Call(window, "AddChild", button);
+                    parent = GetMember(button, "parent");
+                }
+
+                if (!Object.ReferenceEquals(parent, window))
+                {
+                    Log("ERROR: Could not attach the Storage Ring button to UI_WindowEquip.");
+                    return false;
+                }
+
+                float windowWidth = 563f;
+                float buttonWidth = 64f;
+                object widthValue = GetMember(window, "width");
+                object buttonWidthValue = GetMember(button, "width");
+                if (widthValue != null)
+                    windowWidth = Convert.ToSingle(widthValue);
+                if (buttonWidthValue != null)
+                    buttonWidth = Convert.ToSingle(buttonWidthValue);
+
+                SetMember(button, "x", Math.Max(0f, (windowWidth - buttonWidth) / 2f));
+                SetMember(button, "y", 62f);
+                SetMember(button, "visible", true);
+                SetMember(button, "data", slot);
+
+                object title = GetMember(button, "m_title");
+                if (title != null)
+                    SetMember(title, "text", "Storage Ring");
+
+                if (buttons.Contains(slot))
+                    buttons[slot] = button;
+                else
+                    buttons.Add(slot, button);
+
+                if (parent == window && GetMember(button, "visible") != null)
+                {
+                    // A newly created button and a recovered button share
+                    // the same layout and registration path.
+                }
+
+                Log("Validated/recovered dedicated Storage Ring equipment slot 9.");
+                return true;
+            }
+            catch (Exception exception)
+            {
+                Log("Could not validate Storage Ring equipment UI: " + exception);
+                return false;
+            }
+        }
+
         internal static void PrepareCharacterBagCellUi(object panel)
         {
             if (panel == null)
                 return;
 
             currentEquipmentPanel = panel;
+            EnsureStorageRingEquipmentButton(panel);
             object npc = GetMember(panel, "npc");
             if (npc == null)
                 return;
