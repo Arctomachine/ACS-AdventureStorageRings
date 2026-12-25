@@ -29,7 +29,7 @@
     <Reference Include="System.Core" />
     <Reference Include="0Harmony">
       <HintPath>$(ModLoaderLitePath)\0Harmony.dll</HintPath>
-      <Private>True</Private>
+      <Private>False</Private>
     </Reference>
   </ItemGroup>
   <ItemGroup>
