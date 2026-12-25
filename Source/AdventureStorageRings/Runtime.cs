@@ -664,9 +664,77 @@ namespace AdventureStorageRings
             // Preserve a contiguous layout when empty overflow cells are hidden.
             SetMember(list, "foldInvisibleItems", true);
 
-            // Diagnostic snapshot: distinguish a failed cell creation from
-            // children that exist but are clipped or laid out outside the list.
+            // The prefab list is only 72px high (one row). Expanded capacity
+            // wraps after six 50px cells, so enlarge the viewport for every row
+            // and force FairyGUI to calculate the new child positions now.
+            ExpandBagCellListToFit(list, children, requiredCount);
+
+            // Diagnostic snapshot after the layout has been recalculated.
             LogBagCellUiLayout(list, children);
+        }
+
+        private static void ExpandBagCellListToFit(object list, Array children, int requiredCount)
+        {
+            if (list == null || children == null || children.Length == 0 || requiredCount <= 0)
+                return;
+
+            try
+            {
+                object firstChild = children.GetValue(0);
+                float itemWidth = ToFloat(GetMember(firstChild, "width"), 50f);
+                float itemHeight = ToFloat(GetMember(firstChild, "height"), 66f);
+                float listWidth = ToFloat(GetMember(list, "width"), 322f);
+                float columnGap = ToFloat(GetMember(list, "columnGap"), 2f);
+                float lineGap = ToFloat(GetMember(list, "lineGap"), -12f);
+
+                float columnPitch = itemWidth + columnGap;
+                int columns = columnPitch > 0f
+                    ? (int)Math.Floor((listWidth + columnGap) / columnPitch)
+                    : 1;
+                if (columns < 1)
+                    columns = 1;
+
+                int rows = (requiredCount + columns - 1) / columns;
+                float rowPitch = itemHeight + lineGap;
+                if (rowPitch < itemHeight)
+                    rowPitch = itemHeight;
+
+                float requiredHeight = itemHeight + (rows - 1) * rowPitch;
+                float currentHeight = ToFloat(GetMember(list, "height"), 0f);
+                if (requiredHeight > currentHeight)
+                    SetMember(list, "height", requiredHeight);
+
+                // GList recalculates FlowHorizontal child positions when its
+                // bounds change. EnsureBoundsCorrect makes that layout
+                // synchronous rather than waiting for the next render frame.
+                Call(list, "SetBoundsChangedFlag");
+                Call(list, "EnsureBoundsCorrect");
+
+                Log("Expanded personal inventory list viewport: columns=" + columns +
+                    ", rows=" + rows +
+                    ", requiredHeight=" + requiredHeight +
+                    ", previousHeight=" + currentHeight +
+                    ", finalHeight=" + ToFloat(GetMember(list, "height"), 0f) + ".");
+            }
+            catch (Exception exception)
+            {
+                Log("Could not expand personal inventory list viewport: " + exception);
+            }
+        }
+
+        private static float ToFloat(object value, float fallback)
+        {
+            if (value == null)
+                return fallback;
+
+            try
+            {
+                return Convert.ToSingle(value);
+            }
+            catch
+            {
+                return fallback;
+            }
         }
 
         private static void LogBagCellUiLayout(object list, Array children)
