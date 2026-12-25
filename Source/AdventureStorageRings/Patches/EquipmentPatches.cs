@@ -167,9 +167,9 @@ namespace AdventureStorageRings.Patches
         }
     }
 
-    // Add a dedicated Storage Ring button without taking over any vanilla
-    // equipment component. A native UI_Bnt_EquipItem is pooled from the personal
-    // item-cell list, then reparented into the open space above the character.
+    // Keep the dedicated slot valid on panel construction. Runtime also
+    // revalidates it in every Panel_Equpt.UpdateDate call, allowing recovery
+    // when the game reuses a panel or leaves a stale dictionary entry.
     [HarmonyPatch]
     internal static class StorageRingEquipmentButtonPatch
     {
@@ -198,110 +198,10 @@ namespace AdventureStorageRings.Patches
 
         private static void Postfix(object __instance)
         {
-            object button = null;
-            object list = null;
-            object window = null;
-
-            try
-            {
-                IDictionary buttons = Runtime.GetMember(__instance, "bnts") as IDictionary;
-                object slot = Runtime.GetStorageRingSlotKey();
-                window = Runtime.GetMember(__instance, "UIInfo");
-                if (buttons == null || slot == null || window == null || buttons.Contains(slot))
-                    return;
-
-                list = Runtime.GetMember(window, "m_bagcell");
-                Type buttonType = Runtime.FindType("XiaWorld.UI.InGame.UI_Bnt_EquipItem");
-                if (list == null || buttonType == null)
-                {
-                    Runtime.Log("ERROR: Could not resolve the native inventory cell list or button type.");
-                    return;
-                }
-
-                object virtualValue = Runtime.GetMember(list, "_virtual");
-                if (virtualValue != null && Convert.ToBoolean(virtualValue))
-                {
-                    Runtime.Log("ERROR: Cannot create the dedicated Storage Ring button from a virtual inventory list.");
-                    return;
-                }
-
-                string defaultItem = Convert.ToString(Runtime.GetMember(list, "defaultItem"));
-                if (String.IsNullOrEmpty(defaultItem))
-                {
-                    Runtime.Log("ERROR: Personal inventory list has no defaultItem for the Storage Ring button.");
-                    return;
-                }
-
-                // Reuse the game's native button template, but move the new
-                // instance out of m_bagcell so it does not consume an inventory cell.
-                button = Runtime.Call(list, "AddItemFromPool");
-                if (button == null || !buttonType.IsInstanceOfType(button))
-                {
-                    Runtime.Log("ERROR: AddItemFromPool did not create UI_Bnt_EquipItem for the Storage Ring.");
-                    if (button != null)
-                        Runtime.Call(list, "RemoveChildToPool", button);
-                    return;
-                }
-
-                Runtime.Call(window, "AddChild", button);
-                object parent = Runtime.GetMember(button, "parent");
-                if (!Object.ReferenceEquals(parent, window))
-                {
-                    Runtime.Log("ERROR: Could not reparent the Storage Ring button into UI_WindowEquip.");
-                    Runtime.Call(list, "RemoveChildToPool", button);
-                    return;
-                }
-
-                float windowWidth = ToSingle(Runtime.GetMember(window, "width"), 563f);
-                float buttonWidth = ToSingle(Runtime.GetMember(button, "width"), 64f);
-                float x = Math.Max(0f, (windowWidth - buttonWidth) / 2f);
-
-                // The screenshot's clear area is directly below the nameplate
-                // and above the character portrait. Keep the native button size.
-                Runtime.SetMember(button, "x", x);
-                Runtime.SetMember(button, "y", 62f);
-                Runtime.SetMember(button, "visible", true);
-                Runtime.SetMember(button, "data", slot);
-
-                object title = Runtime.GetMember(button, "m_title");
-                if (title != null)
-                    Runtime.SetMember(title, "text", "Storage Ring");
-
-                buttons.Add(slot, button);
-                Runtime.Log("Added a dedicated Storage Ring slot above the character; artifact slots were left unchanged.");
-            }
-            catch (Exception exception)
-            {
-                if (button != null && list != null)
-                {
-                    try
-                    {
-                        Runtime.Call(list, "RemoveChildToPool", button);
-                    }
-                    catch
-                    {
-                    }
-                }
-
-                Runtime.Log("Could not create dedicated Storage Ring equipment UI: " + exception);
-            }
-        }
-
-        private static float ToSingle(object value, float fallback)
-        {
-            if (value == null)
-                return fallback;
-
-            try
-            {
-                return Convert.ToSingle(value);
-            }
-            catch
-            {
-                return fallback;
-            }
+            Runtime.EnsureStorageRingEquipmentButton(__instance);
         }
     }
+
     // The equipment dictionary has both item-based and slot-based unequip
     // overloads. Refresh the expedition bag after either path removes slot 9.
     [HarmonyPatch]
