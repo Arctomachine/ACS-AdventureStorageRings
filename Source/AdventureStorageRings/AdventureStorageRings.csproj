@@ -41,6 +41,7 @@
     <Compile Include="Patches\AdventureBagPatches.cs" />
     <Compile Include="Patches\FightMapNpcPackPatch.cs" />
     <Compile Include="Patches\ReserializePlayerNpcDiagnostics.cs" />
+    <Compile Include="Patches\AdventureReturnInventoryPatch.cs" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>
