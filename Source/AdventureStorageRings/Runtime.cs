@@ -241,6 +241,59 @@ namespace AdventureStorageRings
             return dictionary[StorageRingSlot];
         }
 
+        // Npc.EquipItem can report success for a custom slot without retaining
+        // the item in NpcEquipData on some ACS 1.268 builds. Keep the ring in
+        // the same per-character dictionary that vanilla serializes and reads.
+        internal static bool EnsureStorageRingInEquipmentSlot(object npc, object item)
+        {
+            if (npc == null || !IsStorageRing(item))
+                return false;
+
+            object equip = GetMember(npc, "Equip");
+            IDictionary dictionary = GetMember(equip, "m_mapEquips") as IDictionary;
+            if (dictionary == null)
+            {
+                Log("ERROR: Could not access the character's equipment dictionary for Storage Ring fallback.");
+                return false;
+            }
+
+            object current = dictionary.Contains(StorageRingSlot)
+                ? dictionary[StorageRingSlot]
+                : null;
+            if (Object.ReferenceEquals(current, item))
+                return true;
+
+            if (current != null)
+            {
+                Log("ERROR: Cannot place Storage Ring: slot 9 already contains " +
+                    GetDefName(current) + ".");
+                return false;
+            }
+
+            object previousKey = null;
+            bool foundAtOtherSlot = false;
+            foreach (DictionaryEntry entry in dictionary)
+            {
+                if (Object.ReferenceEquals(entry.Value, item))
+                {
+                    previousKey = entry.Key;
+                    foundAtOtherSlot = true;
+                    break;
+                }
+            }
+
+            if (foundAtOtherSlot)
+            {
+                dictionary.Remove(previousKey);
+                Log("Storage Ring was present at equipment key " +
+                    ToInt(previousKey, -1) + "; moving it to dedicated slot 9.");
+            }
+
+            dictionary[StorageRingSlot] = item;
+            Log("Stored Storage Ring directly in this character's NpcEquipData.m_mapEquips[9].");
+            return Object.ReferenceEquals(dictionary[StorageRingSlot], item);
+        }
+
         internal static int GetNpcRingBonus(object npc)
         {
             return GetBonusSlots(GetRingTier(GetEquippedRing(npc)));
