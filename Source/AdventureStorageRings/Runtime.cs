@@ -663,6 +663,68 @@ namespace AdventureStorageRings
 
             // Preserve a contiguous layout when empty overflow cells are hidden.
             SetMember(list, "foldInvisibleItems", true);
+
+            // Diagnostic snapshot: distinguish a failed cell creation from
+            // children that exist but are clipped or laid out outside the list.
+            LogBagCellUiLayout(list, children);
+        }
+
+        private static void LogBagCellUiLayout(object list, Array children)
+        {
+            if (list == null || children == null)
+                return;
+
+            try
+            {
+                Log("Bag UI layout: listType=" + list.GetType().FullName +
+                    ", childCount=" + children.Length +
+                    ", numItems=" + FormatUiMember(list, "numItems") +
+                    ", x=" + FormatUiMember(list, "x") +
+                    ", y=" + FormatUiMember(list, "y") +
+                    ", width=" + FormatUiMember(list, "width") +
+                    ", height=" + FormatUiMember(list, "height") +
+                    ", layout=" + FormatUiMember(list, "_layout") +
+                    ", lineCount=" + FormatUiMember(list, "_lineCount") +
+                    ", columnCount=" + FormatUiMember(list, "_columnCount") +
+                    ", lineGap=" + FormatUiMember(list, "_lineGap") +
+                    ", columnGap=" + FormatUiMember(list, "_columnGap") +
+                    ", autoResizeItem=" + FormatUiMember(list, "_autoResizeItem") +
+                    ", virtual=" + FormatUiMember(list, "_virtual") +
+                    ", foldInvisibleItems=" + FormatUiMember(list, "foldInvisibleItems") +
+                    ", scrollPane=" + FormatUiMember(list, "scrollPane") + ".");
+
+                int i;
+                int count = Math.Min(children.Length, VanillaCharacterBagCells + MaxTier * 6);
+                for (i = 0; i < count; i++)
+                {
+                    object child = children.GetValue(i);
+                    if (child == null)
+                        continue;
+
+                    Log("Bag UI child: index=" + i +
+                        ", data=" + FormatUiMember(child, "data") +
+                        ", x=" + FormatUiMember(child, "x") +
+                        ", y=" + FormatUiMember(child, "y") +
+                        ", width=" + FormatUiMember(child, "width") +
+                        ", height=" + FormatUiMember(child, "height") +
+                        ", visible=" + FormatUiMember(child, "visible") +
+                        ", visibleInHierarchy=" + FormatUiMember(child, "visibleInHierarchy") +
+                        ", parentIsList=" + Object.ReferenceEquals(GetMember(child, "parent"), list) + ".");
+                }
+            }
+            catch (Exception exception)
+            {
+                Log("Bag UI layout diagnostics failed: " + exception);
+            }
+        }
+
+        private static string FormatUiMember(object target, string name)
+        {
+            object value = GetMember(target, name);
+            if (value == null)
+                return "<null>";
+
+            return Convert.ToString(value);
         }
 
         internal static void RefreshCharacterEquipmentUi(object npc)
