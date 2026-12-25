@@ -146,13 +146,21 @@ namespace AdventureStorageRings.Patches
                 Runtime.GetDefName(__args[0]) != Runtime.RingDefName)
                 return;
 
+            object item = __args[0];
             object stored = Runtime.GetEquippedRing(__instance);
             string storedDef = stored == null ? "<null>" : Runtime.GetDefName(stored);
             int storedTier = stored == null ? 0 : Runtime.ToInt(Runtime.GetMember(stored, "Rate"), 0);
 
             Runtime.Log("EquipItem Postfix: result=" + __result +
+                ", effective argument slot=" + Runtime.ToInt(__args.Length > 1 ? __args[1] : null, -1) +
                 ", slot9 item=" + storedDef + ", tier=" + storedTier +
-                ", same object=" + Object.ReferenceEquals(stored, __args[0]) + ".");
+                ", same object=" + Object.ReferenceEquals(stored, item) + ".");
+
+            if (__result && !Object.ReferenceEquals(stored, item))
+            {
+                Runtime.Log("EquipItem Postfix: native equip did not retain the ring; applying per-character dictionary fallback.");
+                Runtime.EnsureStorageRingInEquipmentSlot(__instance, item);
+            }
 
             if (__result)
                 Runtime.RefreshCharacterEquipmentUi(__instance);
