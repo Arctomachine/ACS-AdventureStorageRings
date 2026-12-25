@@ -18,6 +18,9 @@ namespace AdventureStorageRings
 
         private static bool convertingStorageRingArtifact;
         private static object currentEquipmentPanel;
+        private static bool bagCellSiblingDiagnosticsLogged;
+
+        private const int MaxVisibleCharacterBagRows = 3;
 
         internal static bool IsConvertingStorageRingArtifact
         {
@@ -689,46 +692,189 @@ namespace AdventureStorageRings
 
         private static void ExpandBagCellListToFit(object list, Array children, int requiredCount)
         {
-            if (list == null)
+            if (list == null || children == null || children.Length == 0 || requiredCount <= 0)
                 return;
 
             try
             {
-                // Keep the prefab viewport at its original fixed size. Growing
-                // the list itself makes it cover adjacent controls (including
-                // the close button), especially for high-tier rings.
-                float viewHeight = ToFloat(GetMember(list, "height"), 0f);
+                object firstChild = children.GetValue(0);
+                float itemWidth = ToFloat(GetMember(firstChild, "width"), 50f);
+                float itemHeight = ToFloat(GetMember(firstChild, "height"), 66f);
+                float listWidth = ToFloat(GetMember(list, "width"), 322f);
+                float columnGap = ToFloat(GetMember(list, "columnGap"), 2f);
+                float lineGap = ToFloat(GetMember(list, "lineGap"), -12f);
+                float columnPitch = itemWidth + columnGap;
+                int columns = columnPitch > 0f
+                    ? (int)Math.Floor((listWidth + columnGap) / columnPitch)
+                    : 1;
+                if (columns < 1)
+                    columns = 1;
 
-                // Recalculate the list content without changing the viewport.
-                // Its existing FairyGUI ScrollPane must handle rows beyond the
-                // viewport; diagnostics below confirm the configured scroll
-                // axis and actual content/view dimensions.
+                int totalRows = (requiredCount + columns - 1) / columns;
+                int visibleRows = Math.Min(MaxVisibleCharacterBagRows, totalRows);
+                float rowPitch = itemHeight + lineGap;
+                if (rowPitch < itemHeight)
+                    rowPitch = itemHeight;
+
+                float targetHeight = itemHeight + (visibleRows - 1) * rowPitch;
+                float previousHeight = ToFloat(GetMember(list, "height"), 0f);
+
+                // Display up to three complete rows. Higher tiers retain the
+                // same viewport and use a visible native vertical scrollbar.
+                if (Math.Abs(previousHeight - targetHeight) > 0.5f)
+                    SetMember(list, "height", targetHeight);
+
                 Call(list, "SetBoundsChangedFlag");
                 Call(list, "EnsureBoundsCorrect");
 
                 object scrollPane = GetMember(list, "scrollPane");
-                object scrollType = GetMember(scrollPane, "_scrollType");
-                object scrollViewHeight = GetMember(scrollPane, "viewHeight");
-                object scrollContentHeight = GetMember(scrollPane, "contentHeight");
-                object scrollPosition = GetMember(scrollPane, "posY");
+                if (scrollPane != null)
+                {
+                    if (totalRows > MaxVisibleCharacterBagRows)
+                        EnsureInventoryVerticalScrollBar(list, scrollPane);
+
+                    Call(scrollPane, "SetSize",
+                        ToFloat(GetMember(list, "width"), listWidth),
+                        ToFloat(GetMember(list, "height"), targetHeight));
+                    Call(scrollPane, "UpdateScrollBarVisible");
+                }
+
+                float contentHeight = ToFloat(GetMember(scrollPane, "contentHeight"), 0f);
+                float viewHeight = ToFloat(GetMember(scrollPane, "viewHeight"), 0f);
                 object verticalScrollBar = GetMember(scrollPane, "vtScrollBar");
-                object touchEffect = GetMember(scrollPane, "touchEffect");
+                object scrollType = GetMember(scrollPane, "_scrollType");
                 object wheelEnabled = GetMember(scrollPane, "mouseWheelEnabled");
 
-                Log("Personal inventory scroll diagnostics: requiredCells=" + requiredCount +
-                    ", viewportHeight=" + viewHeight +
-                    ", listHeight=" + ToFloat(GetMember(list, "height"), 0f) +
-                    ", scrollType=" + (scrollType == null ? "<unavailable>" : Convert.ToString(scrollType)) +
-                    ", viewHeight=" + (scrollViewHeight == null ? "<unavailable>" : Convert.ToString(scrollViewHeight)) +
-                    ", contentHeight=" + (scrollContentHeight == null ? "<unavailable>" : Convert.ToString(scrollContentHeight)) +
-                    ", posY=" + (scrollPosition == null ? "<unavailable>" : Convert.ToString(scrollPosition)) +
+                Log("Personal inventory viewport configured: cells=" + requiredCount +
+                    ", columns=" + columns +
+                    ", totalRows=" + totalRows +
+                    ", visibleRows=" + visibleRows +
+                    ", viewportHeight=" + ToFloat(GetMember(list, "height"), 0f) +
+                    ", contentHeight=" + contentHeight +
+                    ", viewHeight=" + viewHeight +
                     ", verticalScrollBar=" + (verticalScrollBar == null ? "<none>" : verticalScrollBar.GetType().FullName) +
-                    ", touchEffect=" + (touchEffect == null ? "<unavailable>" : Convert.ToString(touchEffect)) +
+                    ", scrollbarVisible=" + (verticalScrollBar == null ? false :
+                        Convert.ToBoolean(GetMember(GetMember(verticalScrollBar, "displayObject"), "visible"))) +
+                    ", scrollType=" + (scrollType == null ? "<unavailable>" : Convert.ToString(scrollType)) +
                     ", mouseWheelEnabled=" + (wheelEnabled == null ? "<unavailable>" : Convert.ToString(wheelEnabled)) + ".");
+
+                LogBagCellBackgroundSiblings(list, previousHeight);
             }
             catch (Exception exception)
             {
                 Log("Could not configure personal inventory scrolling: " + exception);
+            }
+        }
+
+        private static void EnsureInventoryVerticalScrollBar(object list, object scrollPane)
+        {
+            object existing = GetMember(scrollPane, "vtScrollBar");
+            if (existing != null)
+                return;
+
+            Type configType = FindType("FairyGUI.UIConfig");
+            string resourceUrl = Convert.ToString(GetStaticMember(configType, "verticalScrollBar"));
+            if (String.IsNullOrEmpty(resourceUrl))
+            {
+                Log("WARNING: FairyGUI.UIConfig.verticalScrollBar is empty; cannot create a native inventory scrollbar.");
+                return;
+            }
+
+            Type packageType = FindType("FairyGUI.UIPackage");
+            Type scrollBarType = FindType("FairyGUI.GScrollBar");
+            object scrollBar = CallStatic(packageType, "CreateObjectFromURL", resourceUrl);
+            if (scrollBar == null || scrollBarType == null || !scrollBarType.IsInstanceOfType(scrollBar))
+            {
+                Log("WARNING: Could not create FairyGUI.GScrollBar from " + resourceUrl + ".");
+                return;
+            }
+
+            if (!SetMember(scrollPane, "_vtScrollBar", scrollBar))
+            {
+                Log("WARNING: Could not assign the native scrollbar to ScrollPane._vtScrollBar.");
+                return;
+            }
+
+            object owner = GetMember(scrollPane, "owner");
+            object rootContainer = GetMember(owner, "rootContainer");
+            object displayObject = GetMember(scrollBar, "displayObject");
+            if (rootContainer == null || displayObject == null)
+            {
+                SetMember(scrollPane, "_vtScrollBar", null);
+                Log("WARNING: Scrollbar created, but the ScrollPane root display container was unavailable.");
+                return;
+            }
+
+            Call(scrollBar, "SetScrollPane", scrollPane, true);
+            object added = Call(rootContainer, "AddChild", displayObject);
+            if (added == null)
+            {
+                // Some FairyGUI builds return void from AddChild. Verify the
+                // component was attached by checking its display object's
+                // parent instead of treating a null return as failure.
+                object displayParent = GetMember(displayObject, "parent");
+                if (displayParent == null)
+                {
+                    SetMember(scrollPane, "_vtScrollBar", null);
+                    Log("WARNING: Native inventory scrollbar could not be attached to the FairyGUI root.");
+                    return;
+                }
+            }
+
+            Call(scrollPane, "SetSize",
+                ToFloat(GetMember(list, "width"), 322f),
+                ToFloat(GetMember(list, "height"), 72f));
+            Call(scrollPane, "UpdateScrollBarVisible");
+
+            Log("Created native inventory vertical scrollbar from " + resourceUrl +
+                "; width=" + ToFloat(GetMember(scrollBar, "width"), 0f) +
+                ", height=" + ToFloat(GetMember(scrollBar, "height"), 0f) + ".");
+        }
+
+        private static void LogBagCellBackgroundSiblings(object list, float previousHeight)
+        {
+            if (bagCellSiblingDiagnosticsLogged || list == null)
+                return;
+
+            bagCellSiblingDiagnosticsLogged = true;
+            object parent = GetMember(list, "parent");
+            int depth;
+            for (depth = 0; depth < 3 && parent != null; depth++)
+            {
+                Array siblings = Call(parent, "GetChildren") as Array;
+                Log("Bag UI parent: depth=" + depth +
+                    ", type=" + parent.GetType().FullName +
+                    ", name=" + FormatUiMember(parent, "name") +
+                    ", x=" + FormatUiMember(parent, "x") +
+                    ", y=" + FormatUiMember(parent, "y") +
+                    ", width=" + FormatUiMember(parent, "width") +
+                    ", height=" + FormatUiMember(parent, "height") +
+                    ", children=" + (siblings == null ? -1 : siblings.Length) + ".");
+
+                if (siblings != null)
+                {
+                    int i;
+                    for (i = 0; i < siblings.Length; i++)
+                    {
+                        object sibling = siblings.GetValue(i);
+                        if (sibling == null)
+                            continue;
+
+                        Log("Bag UI sibling: depth=" + depth +
+                            ", index=" + i +
+                            ", isList=" + Object.ReferenceEquals(sibling, list) +
+                            ", type=" + sibling.GetType().FullName +
+                            ", name=" + FormatUiMember(sibling, "name") +
+                            ", resourceURL=" + FormatUiMember(sibling, "resourceURL") +
+                            ", x=" + FormatUiMember(sibling, "x") +
+                            ", y=" + FormatUiMember(sibling, "y") +
+                            ", width=" + FormatUiMember(sibling, "width") +
+                            ", height=" + FormatUiMember(sibling, "height") +
+                            ", visible=" + FormatUiMember(sibling, "visible") + ".");
+                    }
+                }
+
+                parent = GetMember(parent, "parent");
             }
         }
 
