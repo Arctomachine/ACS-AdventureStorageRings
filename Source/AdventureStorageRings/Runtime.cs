@@ -544,7 +544,15 @@ namespace AdventureStorageRings
             try
             {
                 Type logType = FindType("KLog");
-                CallStatic(logType, "Dbg", "[AdventureStorageRings] " + message);
+                if (logType == null)
+                    return;
+
+                // ACS 1.268 declares KLog.Dbg(string, object[]). Supply
+                // the params array explicitly; FindMethod matches argument
+                // count and types rather than expanding params automatically.
+                CallStatic(logType, "Dbg",
+                    "[AdventureStorageRings] " + message,
+                    new object[0]);
             }
             catch
             {
