@@ -182,6 +182,39 @@ namespace AdventureStorageRings.Patches
         }
     }
 
+    // RPGMapMgr.MarkCarryOutItem calls GetEquipAll(false, false).
+    // Vanilla GetEquipAll scans only 2001..2006 because its exclusive bound
+    // is hard-coded to 2007. Extend that scan to the owner's active capacity
+    // and any occupied overflow cells so those items are tracked for return.
+    [HarmonyPatch]
+    internal static class NpcEquipGetEquipAllPatch
+    {
+        private static MethodBase TargetMethod()
+        {
+            Type type = Runtime.FindType("XiaWorld.NpcEquipData");
+            if (type == null)
+                return null;
+
+            return AccessTools.Method(
+                type,
+                "GetEquipAll",
+                new Type[] { typeof(bool), typeof(bool) });
+        }
+
+        private static bool Prepare()
+        {
+            return TargetMethod() != null;
+        }
+
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            return CharacterBagCellTranspiler.ReplaceCellEnd(
+                instructions,
+                AccessTools.Method(typeof(Runtime), "GetEquipDataBagCellDisplayEnd"),
+                "NpcEquipData.GetEquipAll carry-out scan");
+        }
+    }
+
     [HarmonyPatch]
     internal static class NpcDropBagCellPatch
     {
