@@ -10,6 +10,7 @@
     <TargetFrameworkVersion>v3.5</TargetFrameworkVersion>
     <FileAlignment>512</FileAlignment>
     <OutputPath>..\..\Mod\Assemblies\</OutputPath>
+    <HarmonyPath Condition=" '$(HarmonyPath)' == '' ">$(ModLoaderLitePath)\0Harmony.dll</HarmonyPath>
     <LangVersion>5</LangVersion>
     <WarningLevel>4</WarningLevel>
   </PropertyGroup>
@@ -28,7 +29,7 @@
     <Reference Include="System" />
     <Reference Include="System.Core" />
     <Reference Include="0Harmony">
-      <HintPath>$(ModLoaderLitePath)\0Harmony.dll</HintPath>
+      <HintPath>$(HarmonyPath)</HintPath>
       <Private>False</Private>
     </Reference>
   </ItemGroup>
