@@ -182,6 +182,41 @@ namespace AdventureStorageRings.Patches
         }
     }
 
+    // Vanilla ActiveItemThing explicitly treats only 2001..2006 as
+    // personal inventory. Extend that early-return range to this NPC's
+    // active capacity and any still-occupied overflow cells, so cells 2007+
+    // are not processed as ordinary equipment.
+    [HarmonyPatch]
+    internal static class NpcEquipActiveItemThingPatch
+    {
+        private static MethodBase TargetMethod()
+        {
+            Type type = Runtime.FindType("XiaWorld.NpcEquipData");
+            Type itemType = Runtime.FindType("XiaWorld.ItemThing");
+            Type slotType = Runtime.FindType("XiaWorld.g_emEquipType");
+            if (type == null || itemType == null || slotType == null)
+                return null;
+
+            return AccessTools.Method(
+                type,
+                "ActiveItemThing",
+                new Type[] { itemType, slotType, typeof(bool), typeof(bool) });
+        }
+
+        private static bool Prepare()
+        {
+            return TargetMethod() != null;
+        }
+
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            return CharacterBagCellTranspiler.ReplaceCellEnd(
+                instructions,
+                AccessTools.Method(typeof(Runtime), "GetEquipDataBagCellDisplayEnd"),
+                "NpcEquipData.ActiveItemThing inventory boundary");
+        }
+    }
+
     [HarmonyPatch]
     internal static class NpcDropBagCellPatch
     {
