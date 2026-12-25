@@ -6,9 +6,10 @@ using HarmonyLib;
 namespace AdventureStorageRings.Patches
 {
     // FightMapMgr.GetNpcPack enumerates only named g_emEquipType values.
-    // The Storage Ring uses numeric slot 9, so vanilla omits it from
+    // The Storage Ring uses numeric slot 9 and expanded personal inventory
+    // uses numeric slots 2007+, so vanilla omits those items from
     // SL_NpcPack.Items. RPGMapMgr.MakeNpc duplicates/remaps only items in
-    // that list, leaving the copied NPC's saved slot 9 without its item.
+    // that list, which would otherwise strip them from copied NPCs.
     [HarmonyPatch]
     internal static class FightMapNpcPackStorageRingPatch
     {
@@ -38,6 +39,28 @@ namespace AdventureStorageRings.Patches
             }
         }
 
+        private static bool AddItemIfMissing(IList items, object item)
+        {
+            if (item == null)
+                return false;
+
+            int itemId = Runtime.ToInt(Runtime.GetMember(item, "ID"), -1);
+            int i;
+            for (i = 0; i < items.Count; i++)
+            {
+                object existing = items[i];
+                if (Object.ReferenceEquals(existing, item))
+                    return false;
+
+                if (itemId > 0 &&
+                    Runtime.ToInt(Runtime.GetMember(existing, "ID"), -1) == itemId)
+                    return false;
+            }
+
+            items.Add(item);
+            return true;
+        }
+
         private static void Postfix(object __0, bool __1, object __result)
         {
             try
@@ -47,10 +70,6 @@ namespace AdventureStorageRings.Patches
                 if (__1 || __0 == null || __result == null)
                     return;
 
-                object ring = Runtime.GetEquippedRing(__0);
-                if (!Runtime.IsStorageRing(ring))
-                    return;
-
                 IList items = Runtime.GetMember(__result, "Items") as IList;
                 if (items == null)
                 {
@@ -58,28 +77,60 @@ namespace AdventureStorageRings.Patches
                     return;
                 }
 
-                int ringId = Runtime.ToInt(Runtime.GetMember(ring, "ID"), -1);
-                int i;
-                for (i = 0; i < items.Count; i++)
+                object equip = Runtime.GetMember(__0, "Equip");
+                IDictionary equipment = Runtime.GetMember(equip, "m_mapEquips") as IDictionary;
+                if (equipment == null)
                 {
-                    object existing = items[i];
-                    if (Object.ReferenceEquals(existing, ring))
-                        return;
-
-                    if (ringId > 0 &&
-                        Runtime.ToInt(Runtime.GetMember(existing, "ID"), -1) == ringId)
-                        return;
+                    Runtime.Log("WARNING: Could not read NPC equipment dictionary while building adventure-map pack.");
+                    return;
                 }
 
-                items.Add(ring);
-                Runtime.Log(
-                    "Added Storage Ring to adventure-map NPC pack Items; npcId=" +
-                    Runtime.ToInt(Runtime.GetMember(__0, "ID"), -1) +
-                    ", ringId=" + ringId + ".");
+                int addedRing = 0;
+                int addedOverflow = 0;
+                string addedSlots = String.Empty;
+
+                // Slot 9 is the custom Storage Ring equipment slot.
+                object ring = equipment.Contains(Runtime.StorageRingSlot)
+                    ? equipment[Runtime.StorageRingSlot]
+                    : null;
+                if (Runtime.IsStorageRing(ring) && AddItemIfMissing(items, ring))
+                {
+                    addedRing = 1;
+                    addedSlots = "9";
+                }
+
+                // Preserve active and overflow inventory cells beyond the
+                // six vanilla enum values. Include occupied cells even when
+                // capacity has since decreased, so items remain recoverable.
+                foreach (DictionaryEntry entry in equipment)
+                {
+                    int slot = Runtime.ToInt(entry.Key, -1);
+                    if (slot < Runtime.FirstCharacterBagCell + Runtime.VanillaCharacterBagCells ||
+                        slot >= Runtime.FirstCharacterBagCell + Runtime.MaxCharacterBagCells)
+                        continue;
+
+                    if (AddItemIfMissing(items, entry.Value))
+                    {
+                        addedOverflow++;
+                        if (addedSlots.Length > 0)
+                            addedSlots += ",";
+                        addedSlots += slot;
+                    }
+                }
+
+                if (addedRing > 0 || addedOverflow > 0)
+                {
+                    Runtime.Log(
+                        "Added custom equipment to adventure-map NPC pack Items; npcId=" +
+                        Runtime.ToInt(Runtime.GetMember(__0, "ID"), -1) +
+                        ", ring=" + addedRing +
+                        ", overflowCells=" + addedOverflow +
+                        ", slots=[" + addedSlots + "].");
+                }
             }
             catch (Exception exception)
             {
-                Runtime.Log("Could not add Storage Ring to adventure-map NPC pack: " + exception);
+                Runtime.Log("Could not preserve custom equipment in adventure-map NPC pack: " + exception);
             }
         }
     }
