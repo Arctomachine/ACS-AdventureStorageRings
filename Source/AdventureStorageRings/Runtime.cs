@@ -519,7 +519,21 @@ namespace AdventureStorageRings
                     buttons.Add(slot, button);
 
                 if (needsRepair)
+                {
                     Log("Validated/recovered dedicated Storage Ring equipment slot 9.");
+                    Log("Storage Ring button UI geometry: windowType=" + window.GetType().FullName +
+                        ", windowX=" + FormatUiMember(window, "x") +
+                        ", windowY=" + FormatUiMember(window, "y") +
+                        ", windowWidth=" + FormatUiMember(window, "width") +
+                        ", windowHeight=" + FormatUiMember(window, "height") +
+                        ", buttonX=" + FormatUiMember(button, "x") +
+                        ", buttonY=" + FormatUiMember(button, "y") +
+                        ", buttonWidth=" + FormatUiMember(button, "width") +
+                        ", buttonHeight=" + FormatUiMember(button, "height") +
+                        ", buttonVisible=" + FormatUiMember(button, "visible") +
+                        ", buttonData=" + FormatUiMember(button, "data") +
+                        ", parentIsWindow=" + Object.ReferenceEquals(GetMember(button, "parent"), window) + ".");
+                }
                 return true;
             }
             catch (Exception exception)
