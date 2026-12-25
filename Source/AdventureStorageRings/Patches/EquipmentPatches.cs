@@ -144,9 +144,9 @@ namespace AdventureStorageRings.Patches
         }
     }
 
-    // The generated equipment window already contains an unused m_treasure1
-    // UI_Bnt_EquipItem component. Reuse it instead of constructing a new
-    // FairyGUI component, so the button stays inside the original layout.
+    // Add a dedicated Storage Ring button without taking over any vanilla
+    // equipment component. A native UI_Bnt_EquipItem is pooled from the personal
+    // item-cell list, then reparented into the open space above the character.
     [HarmonyPatch]
     internal static class StorageRingEquipmentButtonPatch
     {
@@ -175,80 +175,108 @@ namespace AdventureStorageRings.Patches
 
         private static void Postfix(object __instance)
         {
+            object button = null;
+            object list = null;
+            object window = null;
+
             try
             {
                 IDictionary buttons = Runtime.GetMember(__instance, "bnts") as IDictionary;
                 object slot = Runtime.GetStorageRingSlotKey();
-                object window = Runtime.GetMember(__instance, "UIInfo");
+                window = Runtime.GetMember(__instance, "UIInfo");
                 if (buttons == null || slot == null || window == null || buttons.Contains(slot))
                     return;
 
-                object button = Runtime.GetMember(window, "m_treasure1");
-                if (button == null)
+                list = Runtime.GetMember(window, "m_bagcell");
+                Type buttonType = Runtime.FindType("XiaWorld.UI.InGame.UI_Bnt_EquipItem");
+                if (list == null || buttonType == null)
                 {
-                    Runtime.Log("ERROR: UI_WindowEquip.m_treasure1 is unavailable.");
+                    Runtime.Log("ERROR: Could not resolve the native inventory cell list or button type.");
                     return;
                 }
 
-                Runtime.SetMember(button, "data", slot);
+                object virtualValue = Runtime.GetMember(list, "_virtual");
+                if (virtualValue != null && Convert.ToBoolean(virtualValue))
+                {
+                    Runtime.Log("ERROR: Cannot create the dedicated Storage Ring button from a virtual inventory list.");
+                    return;
+                }
+
+                string defaultItem = Convert.ToString(Runtime.GetMember(list, "defaultItem"));
+                if (String.IsNullOrEmpty(defaultItem))
+                {
+                    Runtime.Log("ERROR: Personal inventory list has no defaultItem for the Storage Ring button.");
+                    return;
+                }
+
+                // Reuse the game's native button template, but move the new
+                // instance out of m_bagcell so it does not consume an inventory cell.
+                button = Runtime.Call(list, "AddItemFromPool");
+                if (button == null || !buttonType.IsInstanceOfType(button))
+                {
+                    Runtime.Log("ERROR: AddItemFromPool did not create UI_Bnt_EquipItem for the Storage Ring.");
+                    if (button != null)
+                        Runtime.Call(list, "RemoveChildToPool", button);
+                    return;
+                }
+
+                Runtime.Call(window, "AddChild", button);
+                object parent = Runtime.GetMember(button, "parent");
+                if (!Object.ReferenceEquals(parent, window))
+                {
+                    Runtime.Log("ERROR: Could not reparent the Storage Ring button into UI_WindowEquip.");
+                    Runtime.Call(list, "RemoveChildToPool", button);
+                    return;
+                }
+
+                float windowWidth = ToSingle(Runtime.GetMember(window, "width"), 563f);
+                float buttonWidth = ToSingle(Runtime.GetMember(button, "width"), 64f);
+                float x = Math.Max(0f, (windowWidth - buttonWidth) / 2f);
+
+                // The screenshot's clear area is directly below the nameplate
+                // and above the character portrait. Keep the native button size.
+                Runtime.SetMember(button, "x", x);
+                Runtime.SetMember(button, "y", 62f);
                 Runtime.SetMember(button, "visible", true);
+                Runtime.SetMember(button, "data", slot);
 
                 object title = Runtime.GetMember(button, "m_title");
                 if (title != null)
                     Runtime.SetMember(title, "text", "Storage Ring");
 
-                MethodInfo clickMethod = AccessTools.Method(__instance.GetType(), "OnClick");
-                object listener = Runtime.GetMember(button, "onClick");
-                if (clickMethod == null || listener == null)
-                {
-                    Runtime.Log("ERROR: Could not resolve equipment button click handler.");
-                    return;
-                }
-
-                AttachClickHandler(listener, __instance, clickMethod);
                 buttons.Add(slot, button);
-                Runtime.Log("Registered the Storage Ring equipment slot using the unused treasure1 UI component.");
+                Runtime.Log("Added a dedicated Storage Ring slot above the character; artifact slots were left unchanged.");
             }
             catch (Exception exception)
             {
-                Runtime.Log("Could not register Storage Ring equipment UI: " + exception);
+                if (button != null && list != null)
+                {
+                    try
+                    {
+                        Runtime.Call(list, "RemoveChildToPool", button);
+                    }
+                    catch
+                    {
+                    }
+                }
+
+                Runtime.Log("Could not create dedicated Storage Ring equipment UI: " + exception);
             }
         }
 
-        private static void AttachClickHandler(object listener, object target, MethodInfo handler)
+        private static float ToSingle(object value, float fallback)
         {
-            MethodInfo[] methods = listener.GetType().GetMethods(
-                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-            int i;
-            for (i = 0; i < methods.Length; i++)
+            if (value == null)
+                return fallback;
+
+            try
             {
-                if (methods[i].Name != "Add")
-                    continue;
-
-                ParameterInfo[] parameters = methods[i].GetParameters();
-                if (parameters.Length < 1 ||
-                    !typeof(Delegate).IsAssignableFrom(parameters[0].ParameterType))
-                    continue;
-
-                Delegate callback = Delegate.CreateDelegate(
-                    parameters[0].ParameterType, target, handler);
-                object[] arguments = new object[parameters.Length];
-                arguments[0] = callback;
-
-                int p;
-                for (p = 1; p < parameters.Length; p++)
-                {
-                    if (parameters[p].ParameterType.IsValueType)
-                        arguments[p] = Activator.CreateInstance(parameters[p].ParameterType);
-                    else
-                        arguments[p] = null;
-                }
-
-                methods[i].Invoke(listener, arguments);
-                return;
+                return Convert.ToSingle(value);
             }
-
-            Runtime.Log("WARNING: No compatible FairyGUI event Add(delegate, ...) overload was found.");
+            catch
+            {
+                return fallback;
+            }
         }
     }
     // The equipment dictionary has both item-based and slot-based unequip
