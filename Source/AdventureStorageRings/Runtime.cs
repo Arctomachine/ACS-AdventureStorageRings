@@ -318,14 +318,6 @@ namespace AdventureStorageRings
             return FirstCharacterBagCell + GetNpcBagCellCount(npc);
         }
 
-        // ActiveItemThing receives NpcEquipData as 'this'. Treat the expanded
-        // personal-cell range, including occupied overflow cells, the same way
-        // vanilla treats 2001..2006: as inventory, not active equipment.
-        internal static int GetEquipDataBagCellDisplayEnd(object equipData)
-        {
-            object npc = GetMember(equipData, "me");
-            return GetNpcBagCellDisplayEnd(npc);
-        }
 
         private static int GetHighestOccupiedBagCellCount(object npc)
         {
