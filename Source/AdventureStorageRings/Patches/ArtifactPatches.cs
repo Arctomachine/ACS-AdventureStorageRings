@@ -34,11 +34,12 @@ namespace AdventureStorageRings.Patches
             }
         }
 
-        private static void Postfix(object[] __args, object __result)
+        private static void Postfix(object __0, object __result)
         {
-            if (__args == null || __args.Length == 0)
-                return;
-            if (!Runtime.IsStorageRingBase(__args[0]))
+            // Bind the first original argument directly. This avoids Harmony's
+            // special __args array binder, which is not reliable in the
+            // ModLoaderLite runtime bundled with some ACS 1.268 installations.
+            if (!Runtime.IsStorageRingBase(__0))
                 return;
             if (__result == null)
             {
