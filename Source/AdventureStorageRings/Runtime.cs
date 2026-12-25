@@ -675,50 +675,46 @@ namespace AdventureStorageRings
 
         private static void ExpandBagCellListToFit(object list, Array children, int requiredCount)
         {
-            if (list == null || children == null || children.Length == 0 || requiredCount <= 0)
+            if (list == null)
                 return;
 
             try
             {
-                object firstChild = children.GetValue(0);
-                float itemWidth = ToFloat(GetMember(firstChild, "width"), 50f);
-                float itemHeight = ToFloat(GetMember(firstChild, "height"), 66f);
-                float listWidth = ToFloat(GetMember(list, "width"), 322f);
-                float columnGap = ToFloat(GetMember(list, "columnGap"), 2f);
-                float lineGap = ToFloat(GetMember(list, "lineGap"), -12f);
+                // Keep the prefab viewport at its original fixed size. Growing
+                // the list itself makes it cover adjacent controls (including
+                // the close button), especially for high-tier rings.
+                float viewHeight = ToFloat(GetMember(list, "height"), 0f);
 
-                float columnPitch = itemWidth + columnGap;
-                int columns = columnPitch > 0f
-                    ? (int)Math.Floor((listWidth + columnGap) / columnPitch)
-                    : 1;
-                if (columns < 1)
-                    columns = 1;
-
-                int rows = (requiredCount + columns - 1) / columns;
-                float rowPitch = itemHeight + lineGap;
-                if (rowPitch < itemHeight)
-                    rowPitch = itemHeight;
-
-                float requiredHeight = itemHeight + (rows - 1) * rowPitch;
-                float currentHeight = ToFloat(GetMember(list, "height"), 0f);
-                if (requiredHeight > currentHeight)
-                    SetMember(list, "height", requiredHeight);
-
-                // GList recalculates FlowHorizontal child positions when its
-                // bounds change. EnsureBoundsCorrect makes that layout
-                // synchronous rather than waiting for the next render frame.
+                // Recalculate the list content without changing the viewport.
+                // Its existing FairyGUI ScrollPane must handle rows beyond the
+                // viewport; diagnostics below confirm the configured scroll
+                // axis and actual content/view dimensions.
                 Call(list, "SetBoundsChangedFlag");
                 Call(list, "EnsureBoundsCorrect");
 
-                Log("Expanded personal inventory list viewport: columns=" + columns +
-                    ", rows=" + rows +
-                    ", requiredHeight=" + requiredHeight +
-                    ", previousHeight=" + currentHeight +
-                    ", finalHeight=" + ToFloat(GetMember(list, "height"), 0f) + ".");
+                object scrollPane = GetMember(list, "scrollPane");
+                object scrollType = GetMember(scrollPane, "_scrollType");
+                object scrollViewHeight = GetMember(scrollPane, "viewHeight");
+                object scrollContentHeight = GetMember(scrollPane, "contentHeight");
+                object scrollPosition = GetMember(scrollPane, "posY");
+                object verticalScrollBar = GetMember(scrollPane, "vtScrollBar");
+                object touchEffect = GetMember(scrollPane, "touchEffect");
+                object wheelEnabled = GetMember(scrollPane, "mouseWheelEnabled");
+
+                Log("Personal inventory scroll diagnostics: requiredCells=" + requiredCount +
+                    ", viewportHeight=" + viewHeight +
+                    ", listHeight=" + ToFloat(GetMember(list, "height"), 0f) +
+                    ", scrollType=" + (scrollType == null ? "<unavailable>" : Convert.ToString(scrollType)) +
+                    ", viewHeight=" + (scrollViewHeight == null ? "<unavailable>" : Convert.ToString(scrollViewHeight)) +
+                    ", contentHeight=" + (scrollContentHeight == null ? "<unavailable>" : Convert.ToString(scrollContentHeight)) +
+                    ", posY=" + (scrollPosition == null ? "<unavailable>" : Convert.ToString(scrollPosition)) +
+                    ", verticalScrollBar=" + (verticalScrollBar == null ? "<none>" : verticalScrollBar.GetType().FullName) +
+                    ", touchEffect=" + (touchEffect == null ? "<unavailable>" : Convert.ToString(touchEffect)) +
+                    ", mouseWheelEnabled=" + (wheelEnabled == null ? "<unavailable>" : Convert.ToString(wheelEnabled)) + ".");
             }
             catch (Exception exception)
             {
-                Log("Could not expand personal inventory list viewport: " + exception);
+                Log("Could not configure personal inventory scrolling: " + exception);
             }
         }
 
