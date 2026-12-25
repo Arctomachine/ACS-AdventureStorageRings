@@ -393,6 +393,33 @@ namespace AdventureStorageRings
             if (npc == null)
                 return;
 
+            object ringInSlot = GetEquippedRing(npc);
+            object equip = GetMember(npc, "Equip");
+            IDictionary equipmentMap = GetMember(equip, "m_mapEquips") as IDictionary;
+            object npcName = GetMember(npc, "Name");
+            object npcId = GetMember(npc, "ID");
+            string slot9Description = ringInSlot == null
+                ? "<empty>"
+                : GetDefName(ringInSlot) + " T" + ToInt(GetMember(ringInSlot, "Rate"), 0);
+            string keySummary = String.Empty;
+            if (equipmentMap != null)
+            {
+                foreach (DictionaryEntry entry in equipmentMap)
+                {
+                    if (keySummary.Length > 0)
+                        keySummary += ",";
+                    keySummary += ToInt(entry.Key, -1) + "=" +
+                        (entry.Value == null ? "<null>" : GetDefName(entry.Value));
+                }
+            }
+
+            Log("Equipment UI context: panelHash=" + panel.GetHashCode() +
+                ", npcHash=" + npc.GetHashCode() +
+                ", npcName=" + Convert.ToString(npcName) +
+                ", npcId=" + Convert.ToString(npcId) +
+                ", slot9=" + slot9Description +
+                ", equipmentKeys=[" + keySummary + "].");
+
             object ui = GetMember(panel, "UIInfo");
             object list = GetMember(ui, "m_bagcell");
             if (list == null)
@@ -574,7 +601,9 @@ namespace AdventureStorageRings
                 SetMember(item, "FabaoAcriveData", null);
                 Call(item, "ClearFabaoAbilityData");
                 SetMember(item, "SArt", false);
-                SetMember(item, "NeedClick", true);
+                // Storage Rings are passive equipment, not usable items.
+                // This flag otherwise adds the generic right-click-to-use tooltip hint.
+                SetMember(item, "NeedClick", false);
                 SetStorageRingDisplayName(item);
 
                 if (!IsStorageRing(item))
