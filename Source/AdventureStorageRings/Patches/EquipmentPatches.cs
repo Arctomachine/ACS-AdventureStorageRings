@@ -71,12 +71,12 @@ namespace AdventureStorageRings.Patches
             }
         }
 
-        private static bool Prefix(object[] __args)
+        private static bool Prefix(object __0)
         {
-            if (__args == null || __args.Length == 0 || __args[0] == null)
+            if (__0 == null)
                 return true;
 
-            object sender = Runtime.GetMember(__args[0], "sender");
+            object sender = Runtime.GetMember(__0, "sender");
             object data = Runtime.GetMember(sender, "data");
             if (Runtime.ToInt(data, -1) == Runtime.StorageRingSlot)
                 return false;
