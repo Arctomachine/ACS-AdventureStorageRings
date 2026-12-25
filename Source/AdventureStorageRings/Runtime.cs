@@ -414,11 +414,16 @@ namespace AdventureStorageRings
                 }
 
                 object button = buttons.Contains(slot) ? buttons[slot] : null;
+                bool slotWasValid = button != null &&
+                    buttonType.IsInstanceOfType(button) &&
+                    Object.ReferenceEquals(GetMember(button, "parent"), window);
                 if (button != null && !buttonType.IsInstanceOfType(button))
                 {
                     Log("WARNING: Slot 9 dictionary entry is not a UI_Bnt_EquipItem; replacing it.");
                     button = null;
                 }
+
+                bool needsRepair = !slotWasValid;
 
                 // Recover a button already parented to the window if the
                 // dictionary was rebuilt without its slot-9 entry.
@@ -513,13 +518,8 @@ namespace AdventureStorageRings
                 else
                     buttons.Add(slot, button);
 
-                if (parent == window && GetMember(button, "visible") != null)
-                {
-                    // A newly created button and a recovered button share
-                    // the same layout and registration path.
-                }
-
-                Log("Validated/recovered dedicated Storage Ring equipment slot 9.");
+                if (needsRepair)
+                    Log("Validated/recovered dedicated Storage Ring equipment slot 9.");
                 return true;
             }
             catch (Exception exception)
