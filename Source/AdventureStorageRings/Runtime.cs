@@ -1010,7 +1010,10 @@ namespace AdventureStorageRings
             if (equipmentPage != null && !Object.ReferenceEquals(equipmentPage, window))
                 RemoveLegacyNativeStorageFrames(equipmentPage, list, window);
 
-            if (!Object.ReferenceEquals(GetMember(list, "parent"), window))
+            object listParent = GetMember(list, "parent");
+            string listParentName = Convert.ToString(GetMember(listParent, "name"));
+            if (!Object.ReferenceEquals(listParent, window) &&
+                listParentName != PersonalStorageFrameName)
                 Call(window, "AddChild", list);
 
             // Older builds counter-scaled the GList to compensate for the
