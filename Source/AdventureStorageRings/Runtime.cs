@@ -19,6 +19,7 @@ namespace AdventureStorageRings
         private static bool convertingStorageRingArtifact;
         private static object currentEquipmentPanel;
         private static bool bagCellSiblingDiagnosticsLogged;
+        private static object currentCharacterBagCellList;
 
         private const int MaxVisibleCharacterBagRows = 3;
 
@@ -586,6 +587,7 @@ namespace AdventureStorageRings
 
             object ui = GetMember(panel, "UIInfo");
             object list = GetMember(ui, "m_bagcell");
+            currentCharacterBagCellList = list;
             if (list == null)
             {
                 Log("WARNING: UI_WindowEquip.m_bagcell was not found.");
@@ -710,19 +712,32 @@ namespace AdventureStorageRings
                 if (columns < 1)
                     columns = 1;
 
-                int totalRows = (requiredCount + columns - 1) / columns;
-                int visibleRows = Math.Min(MaxVisibleCharacterBagRows, totalRows);
+                // Use FairyGUI's actual row positions when available. This
+                // avoids treating the 66px cell height as row spacing when
+                // the list uses a negative lineGap (the game's list uses 54px).
                 float rowPitch = itemHeight + lineGap;
-                if (rowPitch < itemHeight)
+                if (children.Length > columns)
+                {
+                    object secondRowFirstChild = children.GetValue(columns);
+                    float firstY = ToFloat(GetMember(firstChild, "y"), 0f);
+                    float secondY = ToFloat(GetMember(secondRowFirstChild, "y"), firstY + rowPitch);
+                    if (secondY > firstY)
+                        rowPitch = secondY - firstY;
+                }
+                if (rowPitch < itemHeight * 0.5f)
+                    rowPitch = itemHeight + lineGap;
+                if (rowPitch <= 0f)
                     rowPitch = itemHeight;
 
+                int totalRows = (requiredCount + columns - 1) / columns;
+                int visibleRows = Math.Min(MaxVisibleCharacterBagRows, totalRows);
                 float targetHeight = itemHeight + (visibleRows - 1) * rowPitch;
                 float previousHeight = ToFloat(GetMember(list, "height"), 0f);
 
-                // Display up to three complete rows. Higher tiers retain the
-                // same viewport and use a visible native vertical scrollbar.
-                if (Math.Abs(previousHeight - targetHeight) > 0.5f)
-                    SetMember(list, "height", targetHeight);
+                // Display at most three complete rows. The fourth row and
+                // beyond scroll inside the fixed viewport.
+                SetMember(list, "height", targetHeight);
+                SetBagCellBackgroundGeometry(list, targetHeight);
 
                 Call(list, "SetBoundsChangedFlag");
                 Call(list, "EnsureBoundsCorrect");
@@ -733,9 +748,21 @@ namespace AdventureStorageRings
                     if (totalRows > MaxVisibleCharacterBagRows)
                         EnsureInventoryVerticalScrollBar(list, scrollPane);
 
+                    // Enable wheel scrolling only for this list. The patch
+                    // below stops propagation so the character preview does
+                    // not rotate in response to the same wheel event.
+                    SetMember(scrollPane, "mouseWheelEnabled", true);
+
                     Call(scrollPane, "SetSize",
                         ToFloat(GetMember(list, "width"), listWidth),
-                        ToFloat(GetMember(list, "height"), targetHeight));
+                        targetHeight);
+                    Call(list, "SetBoundsChangedFlag");
+                    Call(list, "EnsureBoundsCorrect");
+                    SetMember(list, "height", targetHeight);
+                    SetBagCellBackgroundGeometry(list, targetHeight);
+                    Call(scrollPane, "SetSize",
+                        ToFloat(GetMember(list, "width"), listWidth),
+                        targetHeight);
                     Call(scrollPane, "UpdateScrollBarVisible");
                 }
 
@@ -749,6 +776,7 @@ namespace AdventureStorageRings
                     ", columns=" + columns +
                     ", totalRows=" + totalRows +
                     ", visibleRows=" + visibleRows +
+                    ", rowPitch=" + rowPitch +
                     ", viewportHeight=" + ToFloat(GetMember(list, "height"), 0f) +
                     ", contentHeight=" + contentHeight +
                     ", viewHeight=" + viewHeight +
@@ -764,6 +792,66 @@ namespace AdventureStorageRings
             {
                 Log("Could not configure personal inventory scrolling: " + exception);
             }
+        }
+
+        private static void SetBagCellBackgroundGeometry(object list, float viewportHeight)
+        {
+            object parent = GetMember(list, "parent");
+            if (parent == null)
+                return;
+
+            Array siblings = Call(parent, "GetChildren") as Array;
+            if (siblings == null)
+                return;
+
+            float listX = ToFloat(GetMember(list, "x"), 311f);
+            float listY = ToFloat(GetMember(list, "y"), -40f);
+            float listWidth = ToFloat(GetMember(list, "width"), 322f);
+            int i;
+            for (i = 0; i < siblings.Length; i++)
+            {
+                object sibling = siblings.GetValue(i);
+                if (sibling == null || Object.ReferenceEquals(sibling, list))
+                    continue;
+
+                string name = Convert.ToString(GetMember(sibling, "name"));
+                if (name == "n130" &&
+                    sibling.GetType().FullName == "FairyGUI.GImage")
+                {
+                    SetMember(sibling, "x", listX - 4f);
+                    SetMember(sibling, "y", listY);
+                    SetMember(sibling, "width", listWidth + 8f);
+                    SetMember(sibling, "height", viewportHeight);
+                }
+                else if (name == "n131" &&
+                    sibling.GetType().FullName == "FairyGUI.GGroup")
+                {
+                    SetMember(sibling, "x", listX - 4f);
+                    SetMember(sibling, "y", listY - 9f);
+                    SetMember(sibling, "width", listWidth + 8f);
+                    SetMember(sibling, "height", viewportHeight + 9f);
+                }
+            }
+        }
+
+        internal static bool IsCharacterBagCellScrollPane(object scrollPane)
+        {
+            if (scrollPane == null || currentCharacterBagCellList == null)
+                return false;
+
+            return Object.ReferenceEquals(
+                GetMember(scrollPane, "owner"),
+                currentCharacterBagCellList);
+        }
+
+        internal static void StopCharacterPreviewWheelRotation(object scrollPane, object context)
+        {
+            if (!IsCharacterBagCellScrollPane(scrollPane) || context == null)
+                return;
+
+            // Preserve the ScrollPane's own mouse-wheel handler but prevent
+            // the event from bubbling to the character-preview rotator.
+            Call(context, "StopPropagation");
         }
 
         private static void EnsureInventoryVerticalScrollBar(object list, object scrollPane)
