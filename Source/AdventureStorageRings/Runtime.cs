@@ -704,7 +704,6 @@ namespace AdventureStorageRings
                 float itemHeight = ToFloat(GetMember(firstChild, "height"), 66f);
                 float listWidth = ToFloat(GetMember(list, "width"), 322f);
                 float columnGap = ToFloat(GetMember(list, "columnGap"), 2f);
-                float lineGap = ToFloat(GetMember(list, "lineGap"), -12f);
                 float columnPitch = itemWidth + columnGap;
                 int columns = columnPitch > 0f
                     ? (int)Math.Floor((listWidth + columnGap) / columnPitch)
@@ -712,32 +711,37 @@ namespace AdventureStorageRings
                 if (columns < 1)
                     columns = 1;
 
-                // Use FairyGUI's actual row positions when available. This
-                // avoids treating the 66px cell height as row spacing when
-                // the list uses a negative lineGap (the game's list uses 54px).
-                float rowPitch = itemHeight + lineGap;
+                int totalRows = (requiredCount + columns - 1) / columns;
+                int visibleRows = Math.Min(MaxVisibleCharacterBagRows, totalRows);
+
+                // The prefab uses a -12px line gap. That overlaps 66px-tall
+                // button hit areas and exposes part of the next row at the
+                // viewport edge. Use a zero gap for a true 6x3 grid.
+                SetMember(list, "lineGap", requiredCount > VanillaCharacterBagCells ? 0 : -12);
+                Call(list, "SetBoundsChangedFlag");
+                Call(list, "EnsureBoundsCorrect");
+
+                float rowPitch = itemHeight;
                 if (children.Length > columns)
                 {
                     object secondRowFirstChild = children.GetValue(columns);
                     float firstY = ToFloat(GetMember(firstChild, "y"), 0f);
-                    float secondY = ToFloat(GetMember(secondRowFirstChild, "y"), firstY + rowPitch);
+                    float secondY = ToFloat(GetMember(secondRowFirstChild, "y"), firstY + itemHeight);
                     if (secondY > firstY)
                         rowPitch = secondY - firstY;
                 }
-                if (rowPitch < itemHeight * 0.5f)
-                    rowPitch = itemHeight + lineGap;
                 if (rowPitch <= 0f)
                     rowPitch = itemHeight;
 
-                int totalRows = (requiredCount + columns - 1) / columns;
-                int visibleRows = Math.Min(MaxVisibleCharacterBagRows, totalRows);
                 float targetHeight = itemHeight + (visibleRows - 1) * rowPitch;
                 float previousHeight = ToFloat(GetMember(list, "height"), 0f);
 
-                // Display at most three complete rows. The fourth row and
-                // beyond scroll inside the fixed viewport.
+                // Display at most three complete rows. Further rows scroll
+                // inside this viewport. Move the lower equipment/artifact list
+                // down by the added rows so it does not sit behind the grid.
                 SetMember(list, "height", targetHeight);
                 SetBagCellBackgroundGeometry(list, targetHeight);
+                SetLowerEquipmentListPosition(list, visibleRows, rowPitch);
 
                 Call(list, "SetBoundsChangedFlag");
                 Call(list, "EnsureBoundsCorrect");
@@ -794,6 +798,53 @@ namespace AdventureStorageRings
             }
         }
 
+        private static void SetLowerEquipmentListPosition(object list, int visibleRows, float rowPitch)
+        {
+            if (list == null)
+                return;
+
+            object window = GetMember(list, "parent");
+            if (window == null)
+                return;
+
+            // This is the m_n87 GList at y=68 in the ACS 1.268
+            // UI_WindowEquip prefab. It occupies the area reached by rows 2/3.
+            object lowerList = GetMember(window, "m_n87");
+            if (lowerList == null)
+            {
+                Array children = Call(window, "GetChildren") as Array;
+                if (children != null)
+                {
+                    int i;
+                    for (i = 0; i < children.Length; i++)
+                    {
+                        object candidate = children.GetValue(i);
+                        if (candidate != null &&
+                            Convert.ToString(GetMember(candidate, "name")) == "n87")
+                        {
+                            lowerList = candidate;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (lowerList == null)
+            {
+                Log("WARNING: Could not find UI_WindowEquip.m_n87 to move below the expanded personal inventory.");
+                return;
+            }
+
+            float baseY = 68f;
+            float targetY = baseY + Math.Max(0, visibleRows - 1) * rowPitch;
+            SetMember(lowerList, "y", targetY);
+
+            Log("Repositioned lower equipment list n87: visibleBagRows=" + visibleRows +
+                ", baseY=" + baseY +
+                ", targetY=" + targetY +
+                ", height=" + ToFloat(GetMember(lowerList, "height"), 0f) + ".");
+        }
+
         private static void SetBagCellBackgroundGeometry(object list, float viewportHeight)
         {
             object parent = GetMember(list, "parent");
@@ -823,14 +874,9 @@ namespace AdventureStorageRings
                     SetMember(sibling, "width", listWidth + 8f);
                     SetMember(sibling, "height", viewportHeight);
                 }
-                else if (name == "n131" &&
-                    sibling.GetType().FullName == "FairyGUI.GGroup")
-                {
-                    SetMember(sibling, "x", listX - 4f);
-                    SetMember(sibling, "y", listY - 9f);
-                    SetMember(sibling, "width", listWidth + 8f);
-                    SetMember(sibling, "height", viewportHeight + 9f);
-                }
+                // Do not resize n131 (the GGroup). FairyGUI groups can
+                // resize their member objects as a side effect; resizing both
+                // the image and its group magnifies the background twice.
             }
         }
 
