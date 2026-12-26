@@ -1041,6 +1041,12 @@ namespace AdventureStorageRings
                 if (oldTitle != null)
                     SetMember(oldTitle, "visible", false);
 
+                // The old n131 FairyGUI group described the original
+                // one-row decoration. Detach these objects from that group
+                // before placing them in the standalone frame.
+                SetMember(ringButton, "group", null);
+                SetMember(list, "group", null);
+
                 if (!Object.ReferenceEquals(GetMember(ringButton, "parent"), frame))
                     Call(frame, "AddChild", ringButton);
                 if (!Object.ReferenceEquals(GetMember(list, "parent"), frame))
