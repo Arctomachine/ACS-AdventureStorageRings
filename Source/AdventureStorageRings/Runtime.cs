@@ -21,9 +21,15 @@ namespace AdventureStorageRings
         private static object currentEquipmentPanel;
         private static bool bagCellSiblingDiagnosticsLogged;
         private static object currentCharacterBagCellList;
+        private static bool personalStoragePanelManuallyHidden;
         private const int MaxVisibleCharacterBagRows = 3;
         private const float VanillaBagCellListHeight = 72f;
         private const int InventoryRowGap = -12;
+        private const float PersonalStorageFrameScaleY = 0.55f;
+        private const float PersonalStorageListTop = 26f;
+        private const float PersonalStoragePadding = 4f;
+        private const string PersonalStorageFrameName = "ASR_PersonalStoragePanel";
+        private const string PersonalStorageToggleName = "ASR_PersonalStorageToggle";
 
         internal static bool IsConvertingStorageRingArtifact
         {
@@ -863,6 +869,134 @@ namespace AdventureStorageRings
             return null;
         }
 
+        private static void SetPersonalStorageToggleTitle(object toggle, bool panelVisible)
+        {
+            object title = GetMember(toggle, "m_title");
+            if (title != null)
+                SetMember(title, "text", panelVisible ? "Hide" : "Show");
+        }
+
+        private static void OnPersonalStorageToggleClick(object context)
+        {
+            try
+            {
+                object toggle = GetMember(context, "sender");
+                object window = GetMember(toggle, "parent");
+                object frame = FindDirectChildByName(window, PersonalStorageFrameName);
+                if (frame == null)
+                {
+                    Log("Storage panel toggle clicked, but the panel frame was not found.");
+                    return;
+                }
+
+                bool show = !Convert.ToBoolean(GetMember(frame, "visible"));
+                personalStoragePanelManuallyHidden = !show;
+                SetMember(frame, "visible", show);
+                SetPersonalStorageToggleTitle(toggle, show);
+                if (context != null)
+                    Call(context, "StopPropagation");
+
+                Log("Personal Storage panel toggled by user; visible=" + show + ".");
+            }
+            catch (Exception exception)
+            {
+                Log("Could not toggle the Personal Storage panel: " + exception);
+            }
+        }
+
+        private static object EnsurePersonalStorageToggleButton(object window, object list, bool visible)
+        {
+            if (window == null || list == null)
+                return null;
+
+            try
+            {
+                object toggle = FindDirectChildByName(window, PersonalStorageToggleName);
+                if (toggle == null)
+                {
+                    string defaultItem = Convert.ToString(GetMember(list, "defaultItem"));
+                    Type packageType = FindType("FairyGUI.UIPackage");
+                    Type buttonType = FindType("XiaWorld.UI.InGame.UI_Bnt_EquipItem");
+                    if (String.IsNullOrEmpty(defaultItem) || packageType == null || buttonType == null)
+                    {
+                        Log("WARNING: Could not create the Personal Storage toggle button; inventory panel will remain visible.");
+                        return null;
+                    }
+
+                    toggle = CallStatic(packageType, "CreateObjectFromURL", defaultItem);
+                    if (toggle == null || !buttonType.IsInstanceOfType(toggle))
+                    {
+                        Log("WARNING: Personal Storage toggle did not instantiate UI_Bnt_EquipItem.");
+                        return null;
+                    }
+
+                    SetMember(toggle, "name", PersonalStorageToggleName);
+                    Call(window, "AddChild", toggle);
+                    if (!Object.ReferenceEquals(GetMember(toggle, "parent"), window))
+                    {
+                        Log("WARNING: Could not attach Personal Storage toggle to UI_WindowEquip.");
+                        return null;
+                    }
+
+                    object clickListener = GetMember(toggle, "onClick");
+                    MethodInfo handler = typeof(Runtime).GetMethod(
+                        "OnPersonalStorageToggleClick",
+                        BindingFlags.Static | BindingFlags.NonPublic);
+                    bool attached = false;
+                    if (clickListener != null && handler != null)
+                    {
+                        MethodInfo[] methods = clickListener.GetType().GetMethods(
+                            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                        int i;
+                        for (i = 0; i < methods.Length; i++)
+                        {
+                            if (methods[i].Name != "Add")
+                                continue;
+
+                            ParameterInfo[] parameters = methods[i].GetParameters();
+                            if (parameters.Length != 1 ||
+                                !typeof(Delegate).IsAssignableFrom(parameters[0].ParameterType))
+                                continue;
+
+                            try
+                            {
+                                Delegate callback = Delegate.CreateDelegate(parameters[0].ParameterType, handler);
+                                methods[i].Invoke(clickListener, new object[] { callback });
+                                attached = true;
+                                break;
+                            }
+                            catch
+                            {
+                                // Try another Add overload, if FairyGUI exposes one.
+                            }
+                        }
+                    }
+
+                    if (!attached)
+                    {
+                        Call(window, "RemoveChild", toggle);
+                        Log("WARNING: Could not attach a click listener to the Personal Storage toggle.");
+                        return null;
+                    }
+
+                    Log("Created Personal Storage toggle button.");
+                }
+
+                float windowWidth = ToFloat(GetMember(window, "width"), 308f);
+                float buttonWidth = ToFloat(GetMember(toggle, "width"), 50f);
+                SetMember(toggle, "x", Math.Max(0f, windowWidth - buttonWidth - 6f));
+                SetMember(toggle, "y", 62f);
+                SetMember(toggle, "visible", visible);
+                SetPersonalStorageToggleTitle(toggle, visible && !personalStoragePanelManuallyHidden);
+                return toggle;
+            }
+            catch (Exception exception)
+            {
+                Log("Could not prepare Personal Storage toggle button: " + exception);
+                return null;
+            }
+        }
+
         private static bool EnsurePersonalStoragePanel(object window, object list)
         {
             if (window == null || list == null)
@@ -877,22 +1011,28 @@ namespace AdventureStorageRings
                     return false;
                 }
 
-                object frame = FindDirectChildByName(window, "ASR_PersonalStoragePanel");
-                bool adventureMap = IsAdventureMapActive(GetMember(currentEquipmentPanel, "npc"));
-                int occupiedCells = GetHighestOccupiedBagCellCount(
-                    GetMember(currentEquipmentPanel, "npc"));
+                object npc = GetMember(currentEquipmentPanel, "npc");
+                object frame = FindDirectChildByName(window, PersonalStorageFrameName);
+                bool adventureMap = IsAdventureMapActive(npc);
+                int occupiedCells = GetHighestOccupiedBagCellCount(npc);
                 bool showPanel = adventureMap || occupiedCells > VanillaCharacterBagCells;
 
                 if (!showPanel)
                 {
+                    personalStoragePanelManuallyHidden = false;
                     if (frame != null)
                         SetMember(frame, "visible", false);
+
+                    object toggle = FindDirectChildByName(window, PersonalStorageToggleName);
+                    if (toggle != null)
+                        SetMember(toggle, "visible", false);
 
                     // Home-map UI stays on the vanilla six-cell layout. The
                     // ring equipment slot itself remains in UI_WindowEquip.
                     if (!Object.ReferenceEquals(GetMember(list, "parent"), window))
                         Call(window, "AddChild", list);
 
+                    SetMember(list, "scaleY", 1f);
                     SetMember(list, "x", 311f);
                     SetMember(list, "y", -40f);
                     SetMember(list, "height", VanillaBagCellListHeight);
@@ -928,7 +1068,7 @@ namespace AdventureStorageRings
                     }
 
                     frame = created;
-                    SetMember(frame, "name", "ASR_PersonalStoragePanel");
+                    SetMember(frame, "name", PersonalStorageFrameName);
                     Call(window, "AddChild", frame);
                     if (!Object.ReferenceEquals(GetMember(frame, "parent"), window))
                     {
@@ -943,14 +1083,14 @@ namespace AdventureStorageRings
 
                 float listWidth = ToFloat(GetMember(list, "width"), 322f);
                 float listHeight = ToFloat(GetMember(list, "height"), VanillaBagCellListHeight);
-                const float padding = 8f;
-                const float listTop = 42f;
-                float panelWidth = listWidth + padding * 2f;
-                float panelHeight = listTop + listHeight + padding;
+                float panelWidth = listWidth + PersonalStoragePadding * 2f;
+                float panelHeight = PersonalStorageListTop + listHeight + PersonalStoragePadding;
+                float frameHeight = panelHeight / PersonalStorageFrameScaleY;
 
-                // UI_WindowEquip is positioned inside UI_NpcInfo at x=28,y=-5.
-                // Place the sibling panel immediately to the right of the
-                // whole character page, expressed in UI_WindowEquip coordinates.
+                // UI_WindowFrame's built-in chrome has generous fixed-height
+                // spacing. Compress the frame vertically, then counter-scale
+                // the inventory list so its cells and scrolling keep their
+                // normal pixel size.
                 float equipmentPageX = ToFloat(GetMember(equipmentPage, "x"), 0f);
                 float equipmentPageY = ToFloat(GetMember(equipmentPage, "y"), 0f);
                 float equipmentPageWidth = ToFloat(GetMember(equipmentPage, "width"), 398f);
@@ -958,17 +1098,26 @@ namespace AdventureStorageRings
                 float windowY = ToFloat(GetMember(window, "y"), 0f);
                 SetMember(frame, "x", equipmentPageX + equipmentPageWidth + 12f - windowX);
                 SetMember(frame, "y", equipmentPageY - windowY);
-
-                // Use the compact storage footprint rather than the frame
-                // prefab's default 432x533 dimensions.
-                Call(frame, "SetSize", panelWidth, panelHeight);
+                Call(frame, "SetSize", panelWidth, frameHeight);
                 SetMember(frame, "width", panelWidth);
-                SetMember(frame, "height", panelHeight);
+                SetMember(frame, "height", frameHeight);
+                SetMember(frame, "scaleY", PersonalStorageFrameScaleY);
                 SetMember(frame, "draggable", true);
-                SetMember(frame, "visible", true);
+
                 object title = GetMember(frame, "m_title");
                 if (title != null)
+                {
+                    float inverseScale = 1f / PersonalStorageFrameScaleY;
                     SetMember(title, "text", "Personal Storage");
+                    SetMember(title, "x", 8f);
+                    SetMember(title, "y", 4f * inverseScale);
+                    SetMember(title, "width", panelWidth - 16f);
+                    SetMember(title, "height", 22f * inverseScale);
+                    SetMember(title, "scaleY", inverseScale);
+                    object fontSize = GetMember(title, "fontSize");
+                    if (fontSize != null)
+                        SetMember(title, "fontSize", 16);
+                }
 
                 // Keep the Storage Ring equipment slot on its normal equipment
                 // panel; only the personal inventory list moves to this frame.
@@ -981,8 +1130,16 @@ namespace AdventureStorageRings
                     return false;
                 }
 
-                SetMember(list, "x", padding);
-                SetMember(list, "y", listTop);
+                float inverseFrameScale = 1f / PersonalStorageFrameScaleY;
+                SetMember(list, "scaleY", inverseFrameScale);
+                SetMember(list, "x", PersonalStoragePadding);
+                SetMember(list, "y", PersonalStorageListTop * inverseFrameScale);
+
+                object toggleButton = EnsurePersonalStorageToggleButton(window, list, true);
+                bool panelVisible = !personalStoragePanelManuallyHidden;
+                SetMember(frame, "visible", panelVisible);
+                if (toggleButton != null)
+                    SetPersonalStorageToggleTitle(toggleButton, panelVisible);
 
                 IDictionary currentButtons = GetMember(currentEquipmentPanel, "bnts") as IDictionary;
                 object ringSlot = GetStorageRingSlotKey();
@@ -996,10 +1153,15 @@ namespace AdventureStorageRings
                     ", frameY=" + FormatUiMember(frame, "y") +
                     ", frameWidth=" + FormatUiMember(frame, "width") +
                     ", frameHeight=" + FormatUiMember(frame, "height") +
+                    ", frameScaleY=" + FormatUiMember(frame, "scaleY") +
+                    ", frameVisibleHeight=" + (frameHeight * PersonalStorageFrameScaleY) +
                     ", frameDraggable=" + FormatUiMember(frame, "draggable") +
                     ", listX=" + FormatUiMember(list, "x") +
                     ", listY=" + FormatUiMember(list, "y") +
+                    ", listScaleY=" + FormatUiMember(list, "scaleY") +
                     ", listHeight=" + FormatUiMember(list, "height") +
+                    ", toggleCreated=" + (toggleButton != null) +
+                    ", toggleVisible=" + (toggleButton == null ? "<none>" : Convert.ToString(GetMember(toggleButton, "visible"))) +
                     ", ringButtonParentIsEquipmentWindow=" +
                         Object.ReferenceEquals(GetMember(ringButton, "parent"), window) + ".");
                 return true;
