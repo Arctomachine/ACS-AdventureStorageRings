@@ -854,7 +854,17 @@ namespace AdventureStorageRings
                     name.IndexOf("Adventure", StringComparison.OrdinalIgnoreCase) < 0 &&
                     name.IndexOf("BaseEnter", StringComparison.OrdinalIgnoreCase) < 0 &&
                     name.IndexOf("Enter", StringComparison.OrdinalIgnoreCase) < 0 &&
-                    name.IndexOf("NoRPG", StringComparison.OrdinalIgnoreCase) < 0)
+                    name.IndexOf("NoRPG", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    name.IndexOf("Name", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    name.IndexOf("ID", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    name.IndexOf("Path", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    name.IndexOf("File", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    name.IndexOf("Type", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    name.IndexOf("Mode", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    name.IndexOf("State", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    name.IndexOf("Region", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    name.IndexOf("Travel", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    name.IndexOf("Save", StringComparison.OrdinalIgnoreCase) < 0)
                     continue;
 
                 string valueDescription = "<unread>";
@@ -888,7 +898,17 @@ namespace AdventureStorageRings
                     name.IndexOf("Adventure", StringComparison.OrdinalIgnoreCase) < 0 &&
                     name.IndexOf("BaseEnter", StringComparison.OrdinalIgnoreCase) < 0 &&
                     name.IndexOf("Enter", StringComparison.OrdinalIgnoreCase) < 0 &&
-                    name.IndexOf("NoRPG", StringComparison.OrdinalIgnoreCase) < 0)
+                    name.IndexOf("NoRPG", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    name.IndexOf("Name", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    name.IndexOf("ID", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    name.IndexOf("Path", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    name.IndexOf("File", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    name.IndexOf("Type", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    name.IndexOf("Mode", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    name.IndexOf("State", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    name.IndexOf("Region", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    name.IndexOf("Travel", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    name.IndexOf("Save", StringComparison.OrdinalIgnoreCase) < 0)
                     continue;
 
                 if (property.GetIndexParameters().Length != 0)
@@ -1050,9 +1070,31 @@ namespace AdventureStorageRings
                     DescribeAdventureStateMembers(managerRpgInfo == null ? null : managerRpgInfo.GetType(),
                         managerRpgInfo) +
                     "; SL_RPG static refs: " + DescribeStaticSlRpgReferences(rpgType) + ".");
+                object npcMap = GetMember(currentNpc, "map");
+                object npcWorld = GetMember(currentNpc, "world");
+                object npcId = GetMember(currentNpc, "ID");
+                object npcName = GetMember(currentNpc, "Name");
+                object npcEquip = GetMember(currentNpc, "Equip");
+                IDictionary npcEquipment = GetMember(npcEquip, "m_mapEquips") as IDictionary;
+                object npcRing = GetEquippedRing(currentNpc);
+
+                Log("Adventure-map current NPC identity: id=" + ToInt(npcId, -1) +
+                    ", name=" + Convert.ToString(npcName) +
+                    ", RPGMode=" + Convert.ToString(GetMember(currentNpc, "RPGMode")) +
+                    ", IsRPGObject=" + Convert.ToString(GetMember(currentNpc, "IsRPGObject")) +
+                    ", ring=" + (npcRing == null ? "<none>" :
+                        GetDefName(npcRing) + " T" + ToInt(GetMember(npcRing, "Rate"), 0)) +
+                    ", equipKeys=" + (npcEquipment == null ? "<unknown>" : npcEquipment.Count.ToString()) + ".");
+
                 Log("Adventure-map current NPC state: " +
                     DescribeAdventureStateMembers(currentNpc == null ? null : currentNpc.GetType(),
                         currentNpc) + ".");
+                Log("Adventure-map current NPC map state: " +
+                    DescribeAdventureStateMembers(npcMap == null ? null : npcMap.GetType(),
+                        npcMap) + ".");
+                Log("Adventure-map current NPC world state: " +
+                    DescribeAdventureStateMembers(npcWorld == null ? null : npcWorld.GetType(),
+                        npcWorld) + ".");
 
                 return active;
             }
