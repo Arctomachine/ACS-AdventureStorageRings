@@ -26,7 +26,7 @@ namespace AdventureStorageRings
 
         private const int MaxVisibleCharacterBagRows = 3;
         private const float VanillaBagCellListHeight = 72f;
-        private const float InventoryRowGap = -12f;
+        private const int InventoryRowGap = -12;
 
         internal static bool IsConvertingStorageRingArtifact
         {
