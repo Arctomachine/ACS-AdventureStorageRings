@@ -815,8 +815,11 @@ namespace AdventureStorageRings
             {
                 object npcMap = GetMember(currentNpc, "map");
                 object ardSaveLifeArea = GetMember(npcMap, "ArdSaveLifeArea");
+                // In ACS 1.268 the flag is true on the home map and
+                // false on the adventure map. The UI panel is only needed
+                // while travelling, so invert the persisted home-map flag.
                 bool active = ardSaveLifeArea != null &&
-                    Convert.ToBoolean(ardSaveLifeArea);
+                    !Convert.ToBoolean(ardSaveLifeArea);
 
                 object biomeName = GetMember(npcMap, "BiomeName");
                 object lifeAreaGrids = GetMember(npcMap, "LifeAreaGrids");
