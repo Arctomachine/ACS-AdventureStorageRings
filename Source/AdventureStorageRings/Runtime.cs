@@ -21,9 +21,6 @@ namespace AdventureStorageRings
         private static object currentEquipmentPanel;
         private static bool bagCellSiblingDiagnosticsLogged;
         private static object currentCharacterBagCellList;
-        private static readonly Dictionary<string, float> originalUiGeometry =
-            new Dictionary<string, float>();
-
         private const int MaxVisibleCharacterBagRows = 3;
         private const float VanillaBagCellListHeight = 72f;
         private const int InventoryRowGap = -12;
@@ -423,9 +420,11 @@ namespace AdventureStorageRings
                 }
 
                 object button = buttons.Contains(slot) ? buttons[slot] : null;
+                object buttonParent = GetMember(button, "parent");
+                bool buttonInStoragePanel = IsStoragePanelForWindow(buttonParent, window);
                 bool slotWasValid = button != null &&
                     buttonType.IsInstanceOfType(button) &&
-                    Object.ReferenceEquals(GetMember(button, "parent"), window);
+                    (Object.ReferenceEquals(buttonParent, window) || buttonInStoragePanel);
                 if (button != null && !buttonType.IsInstanceOfType(button))
                 {
                     Log("WARNING: Slot 9 dictionary entry is not a UI_Bnt_EquipItem; replacing it.");
@@ -434,8 +433,29 @@ namespace AdventureStorageRings
 
                 bool needsRepair = !slotWasValid;
 
-                // Recover a button already parented to the window if the
-                // dictionary was rebuilt without its slot-9 entry.
+                // Recover the button from the dedicated storage frame or the
+                // equipment window if the bnts dictionary was rebuilt.
+                if (button == null)
+                {
+                    object storagePanel = FindDirectChildByName(window, "ASR_PersonalStoragePanel");
+                    Array panelChildren = storagePanel == null ? null :
+                        Call(storagePanel, "GetChildren") as Array;
+                    if (panelChildren != null)
+                    {
+                        int panelIndex;
+                        for (panelIndex = 0; panelIndex < panelChildren.Length; panelIndex++)
+                        {
+                            object candidate = panelChildren.GetValue(panelIndex);
+                            if (candidate != null && buttonType.IsInstanceOfType(candidate) &&
+                                ToInt(GetMember(candidate, "data"), -1) == StorageRingSlot)
+                            {
+                                button = candidate;
+                                break;
+                            }
+                        }
+                    }
+                }
+
                 if (button == null)
                 {
                     Array windowChildren = Call(window, "GetChildren") as Array;
@@ -492,29 +512,39 @@ namespace AdventureStorageRings
                 }
 
                 object parent = GetMember(button, "parent");
-                if (!Object.ReferenceEquals(parent, window))
+                buttonInStoragePanel = IsStoragePanelForWindow(parent, window);
+                if (!Object.ReferenceEquals(parent, window) && !buttonInStoragePanel)
                 {
                     Call(window, "AddChild", button);
                     parent = GetMember(button, "parent");
                 }
 
-                if (!Object.ReferenceEquals(parent, window))
+                buttonInStoragePanel = IsStoragePanelForWindow(parent, window);
+                if (!Object.ReferenceEquals(parent, window) && !buttonInStoragePanel)
                 {
-                    Log("ERROR: Could not attach the Storage Ring button to UI_WindowEquip.");
+                    Log("ERROR: Could not attach the Storage Ring button to its equipment UI.");
                     return false;
                 }
 
-                float windowWidth = 563f;
-                float buttonWidth = 64f;
-                object widthValue = GetMember(window, "width");
-                object buttonWidthValue = GetMember(button, "width");
-                if (widthValue != null)
-                    windowWidth = Convert.ToSingle(widthValue);
-                if (buttonWidthValue != null)
-                    buttonWidth = Convert.ToSingle(buttonWidthValue);
+                if (buttonInStoragePanel)
+                {
+                    SetMember(button, "x", 12f);
+                    SetMember(button, "y", 32f);
+                }
+                else
+                {
+                    float windowWidth = 563f;
+                    float buttonWidth = 64f;
+                    object widthValue = GetMember(window, "width");
+                    object buttonWidthValue = GetMember(button, "width");
+                    if (widthValue != null)
+                        windowWidth = Convert.ToSingle(widthValue);
+                    if (buttonWidthValue != null)
+                        buttonWidth = Convert.ToSingle(buttonWidthValue);
 
-                SetMember(button, "x", Math.Max(0f, (windowWidth - buttonWidth) / 2f));
-                SetMember(button, "y", 62f);
+                    SetMember(button, "x", Math.Max(0f, (windowWidth - buttonWidth) / 2f));
+                    SetMember(button, "y", 62f);
+                }
                 SetMember(button, "visible", true);
                 SetMember(button, "data", slot);
 
@@ -688,12 +718,23 @@ namespace AdventureStorageRings
             // Preserve a contiguous layout when empty overflow cells are hidden.
             SetMember(list, "foldInvisibleItems", true);
 
-            // The prefab list is only 72px high (one row). Expanded capacity
-            // wraps after six 50px cells, so enlarge the viewport for every row
-            // and force FairyGUI to calculate the new child positions now.
+            // Expand the list inside its own scroll viewport, then assemble
+            // the ring slot and personal cells into a separate framed panel.
             ExpandBagCellListToFit(list, children, requiredCount);
 
-            // Diagnostic snapshot after the layout has been recalculated.
+            object ringSlot = GetStorageRingSlotKey();
+            object ringButton = ringSlot != null && buttons.Contains(ringSlot)
+                ? buttons[ringSlot]
+                : null;
+            if (ringButton == null)
+            {
+                Log("WARNING: Storage Ring button is not registered; cannot assemble the separate panel yet.");
+                return;
+            }
+
+            EnsurePersonalStoragePanel(ui, list, ringButton);
+
+            children = Call(list, "GetChildren") as Array;
             LogBagCellUiLayout(list, children);
         }
 
@@ -745,14 +786,9 @@ namespace AdventureStorageRings
                 if (showHalfFourthRow)
                     targetHeight += itemHeight * 0.5f;
 
-                float originalListHeight = GetOriginalUiFloat(list, "height",
-                    ToFloat(GetMember(list, "height"), VanillaBagCellListHeight));
-                float panelExpansion = Math.Max(0f, targetHeight - originalListHeight);
-
                 SetMember(list, "height", targetHeight);
-                SetBagCellBackgroundGeometry(list, targetHeight);
-                // Do not move sibling equipment controls or resize the character window.
-                // The expanded inventory viewport remains confined to its own list.
+                // The separate UI_WindowFrame contains the ring slot and list;
+                // no vanilla equipment/talisman controls are moved.
 
                 Call(list, "SetBoundsChangedFlag");
                 Call(list, "EnsureBoundsCorrect");
@@ -806,66 +842,6 @@ namespace AdventureStorageRings
             }
         }
 
-        private static float GetOriginalUiFloat(object target, string member, float current)
-        {
-            string key = target.GetHashCode().ToString() + ":" + member;
-            float value;
-            if (!originalUiGeometry.TryGetValue(key, out value))
-            {
-                value = current;
-                originalUiGeometry[key] = value;
-            }
-            return value;
-        }
-
-        private static void SetUiFloatFromOriginal(object target, string member, float offset)
-        {
-            if (target == null)
-                return;
-
-            float current = ToFloat(GetMember(target, member), 0f);
-            float original = GetOriginalUiFloat(target, member, current);
-            SetMember(target, member, original + offset);
-        }
-
-        private static void SetBagCellBackgroundGeometry(object list, float viewportHeight)
-        {
-            object parent = GetMember(list, "parent");
-            if (parent == null)
-                return;
-
-            Array siblings = Call(parent, "GetChildren") as Array;
-            if (siblings == null)
-                return;
-
-            int i;
-            for (i = 0; i < siblings.Length; i++)
-            {
-                object sibling = siblings.GetValue(i);
-                if (sibling == null ||
-                    Convert.ToString(GetMember(sibling, "name")) != "n130" ||
-                    sibling.GetType().FullName != "FairyGUI.GImage")
-                    continue;
-
-                // n130 is the 169x39 header tile, not the expandable panel
-                // frame. Restore its prefab geometry instead of stretching
-                // its texture across the multi-row inventory.
-                SetMember(sibling, "x", GetOriginalUiFloat(sibling, "x",
-                    ToFloat(GetMember(sibling, "x"), 307f)));
-                SetMember(sibling, "y", GetOriginalUiFloat(sibling, "y",
-                    ToFloat(GetMember(sibling, "y"), -40f)));
-                SetMember(sibling, "width", GetOriginalUiFloat(sibling, "width",
-                    ToFloat(GetMember(sibling, "width"), 169f)));
-                SetMember(sibling, "height", GetOriginalUiFloat(sibling, "height",
-                    ToFloat(GetMember(sibling, "height"), 39f)));
-                Log("Restored inventory header texture n130 to prefab geometry: x=" +
-                    FormatUiMember(sibling, "x") + ", y=" + FormatUiMember(sibling, "y") +
-                    ", width=" + FormatUiMember(sibling, "width") +
-                    ", height=" + FormatUiMember(sibling, "height") + ".");
-                break;
-            }
-        }
-
         internal static bool IsCharacterBagCellScrollPane(object scrollPane)
         {
             if (scrollPane == null || currentCharacterBagCellList == null)
@@ -884,6 +860,240 @@ namespace AdventureStorageRings
             // Preserve the ScrollPane's own mouse-wheel handler but prevent
             // the event from bubbling to the character-preview rotator.
             Call(context, "StopPropagation");
+        }
+
+        private static bool IsStoragePanelForWindow(object candidate, object window)
+        {
+            return candidate != null &&
+                Object.ReferenceEquals(GetMember(candidate, "parent"), window) &&
+                Convert.ToString(GetMember(candidate, "name")) == "ASR_PersonalStoragePanel";
+        }
+
+        private static object FindDirectChildByName(object parent, string name)
+        {
+            if (parent == null)
+                return null;
+
+            Array children = Call(parent, "GetChildren") as Array;
+            if (children == null)
+                return null;
+
+            int i;
+            for (i = 0; i < children.Length; i++)
+            {
+                object child = children.GetValue(i);
+                if (child != null && Convert.ToString(GetMember(child, "name")) == name)
+                    return child;
+            }
+
+            return null;
+        }
+
+        private static object CreateVector2(float x, float y)
+        {
+            Type vectorType = FindType("UnityEngine.Vector2");
+            if (vectorType == null)
+                return null;
+
+            return Activator.CreateInstance(vectorType, new object[] { x, y });
+        }
+
+        private static float VectorComponent(object vector, string component, float fallback)
+        {
+            return ToFloat(GetMember(vector, component), fallback);
+        }
+
+        private static bool EnsurePersonalStoragePanel(object window, object list, object ringButton)
+        {
+            if (window == null || list == null || ringButton == null)
+                return false;
+
+            try
+            {
+                Type frameType = FindType("XiaWorld.UI.InGame.UI_WindowFrame");
+                Type packageType = FindType("FairyGUI.UIPackage");
+                const string frameUrl = "ui://0xrxw6g7hdhl1j";
+
+                object frame = FindDirectChildByName(window, "ASR_PersonalStoragePanel");
+                if (frame == null)
+                {
+                    object created = CallStatic(packageType, "CreateObjectFromURL", frameUrl);
+                    if (created == null || frameType == null || !frameType.IsInstanceOfType(created))
+                    {
+                        Log("ERROR: Could not create a native UI_WindowFrame for the personal Storage Ring panel.");
+                        return false;
+                    }
+
+                    frame = created;
+                    SetMember(frame, "name", "ASR_PersonalStoragePanel");
+
+                    // Keep the frame behind the existing equipment controls.
+                    // It remains a child of UI_WindowEquip and follows tab visibility.
+                    Call(window, "AddChildAt", frame, 1);
+                    if (!Object.ReferenceEquals(GetMember(frame, "parent"), window))
+                    {
+                        Log("ERROR: Could not attach the personal Storage Ring frame to UI_WindowEquip.");
+                        return false;
+                    }
+
+                    Log("Created separate personal Storage Ring panel from " + frameUrl + ".");
+                }
+
+                float listWidth = ToFloat(GetMember(list, "width"), 322f);
+                float listHeight = ToFloat(GetMember(list, "height"), VanillaBagCellListHeight);
+                const float padding = 12f;
+                const float listTop = 112f;
+                float panelWidth = listWidth + padding * 2f;
+                float panelHeight = listTop + listHeight + 14f;
+
+                // Find the right edge of all existing UI_NpcInfo contents.
+                // The new panel is moved outside that region rather than
+                // stretching or translating the vanilla equipment layout.
+                object infoParent = GetMember(window, "parent");
+                object root = GetStaticMember(FindType("FairyGUI.GRoot"), "inst");
+                float infoMaxRight = 0f;
+                if (infoParent != null)
+                {
+                    Array infoChildren = Call(infoParent, "GetChildren") as Array;
+                    if (infoChildren != null)
+                    {
+                        int i;
+                        for (i = 0; i < infoChildren.Length; i++)
+                        {
+                            object sibling = infoChildren.GetValue(i);
+                            if (sibling == null || Object.ReferenceEquals(sibling, window))
+                                continue;
+
+                            object visibleValue = GetMember(sibling, "visible");
+                            if (visibleValue != null && !Convert.ToBoolean(visibleValue))
+                                continue;
+
+                            float right = ToFloat(GetMember(sibling, "x"), 0f) +
+                                ToFloat(GetMember(sibling, "width"), 0f);
+                            if (right > infoMaxRight)
+                                infoMaxRight = right;
+                        }
+                    }
+                }
+
+                object positionGlobal = infoParent == null ? null :
+                    Call(infoParent, "LocalToGlobal",
+                        CreateVector2(infoMaxRight + 18f, ToFloat(GetMember(window, "y"), 0f)));
+                object positionRoot = root == null || positionGlobal == null ? null :
+                    Call(root, "GlobalToLocal", positionGlobal);
+
+                if (positionRoot != null)
+                {
+                    float rootX = VectorComponent(positionRoot, "x", 0f);
+                    float rootY = VectorComponent(positionRoot, "y", 0f);
+                    float rootWidth = ToFloat(GetMember(root, "width"), 1920f);
+                    float rootHeight = ToFloat(GetMember(root, "height"), 1080f);
+
+                    if (rootX + panelWidth > rootWidth - 12f)
+                    {
+                        // If there is no horizontal room, place the panel below
+                        // the character information window instead.
+                        object belowGlobal = infoParent == null ? null :
+                            Call(infoParent, "LocalToGlobal",
+                                CreateVector2(12f, ToFloat(GetMember(infoParent, "height"), 437f) + 14f));
+                        object belowRoot = belowGlobal == null ? null : Call(root, "GlobalToLocal", belowGlobal);
+                        float belowY = VectorComponent(belowRoot, "y", rootHeight - panelHeight - 12f);
+                        if (belowY + panelHeight <= rootHeight - 12f)
+                        {
+                            rootX = VectorComponent(belowRoot, "x", 12f);
+                            rootY = belowY;
+                        }
+                        else
+                        {
+                            rootX = Math.Max(12f, rootWidth - panelWidth - 12f);
+                            rootY = Math.Max(12f, Math.Min(rootY, rootHeight - panelHeight - 12f));
+                            Log("WARNING: Limited screen space for separate personal storage panel; using rightmost available position.");
+                        }
+                    }
+
+                    object globalPosition = Call(root, "LocalToGlobal", CreateVector2(rootX, rootY));
+                    object windowPosition = Call(window, "GlobalToLocal", globalPosition);
+                    SetMember(frame, "x", VectorComponent(windowPosition, "x", infoMaxRight + 18f));
+                    SetMember(frame, "y", VectorComponent(windowPosition, "y", ToFloat(GetMember(window, "y"), 0f)));
+                }
+                else
+                {
+                    float windowX = ToFloat(GetMember(window, "x"), 0f);
+                    SetMember(frame, "x", Math.Max(0f, infoMaxRight + 18f - windowX));
+                    SetMember(frame, "y", 0f);
+                    Log("WARNING: GRoot coordinate conversion unavailable; using local fallback position for personal storage panel.");
+                }
+
+                SetMember(frame, "width", panelWidth);
+                SetMember(frame, "height", panelHeight);
+                SetMember(frame, "visible", true);
+
+                object frameTitle = GetMember(frame, "m_title");
+                if (frameTitle != null)
+                    SetMember(frameTitle, "text", "Personal Storage");
+
+                // Hide the old one-row header decoration; the new frame is the
+                // complete backing for both the ring slot and personal cells.
+                object oldHeader = FindDirectChildByName(window, "n130");
+                if (oldHeader != null)
+                    SetMember(oldHeader, "visible", false);
+                object oldTitle = FindDirectChildByName(window, "n133");
+                if (oldTitle != null)
+                    SetMember(oldTitle, "visible", false);
+
+                if (!Object.ReferenceEquals(GetMember(ringButton, "parent"), frame))
+                    Call(frame, "AddChild", ringButton);
+                if (!Object.ReferenceEquals(GetMember(list, "parent"), frame))
+                    Call(frame, "AddChild", list);
+
+                if (!Object.ReferenceEquals(GetMember(ringButton, "parent"), frame) ||
+                    !Object.ReferenceEquals(GetMember(list, "parent"), frame))
+                {
+                    Log("ERROR: Could not move the Storage Ring button and personal inventory list into the new frame.");
+                    return false;
+                }
+
+                SetMember(ringButton, "x", padding);
+                SetMember(ringButton, "y", 32f);
+                SetMember(ringButton, "visible", true);
+                SetMember(list, "x", padding);
+                SetMember(list, "y", listTop);
+
+                Array frameChildren = Call(frame, "GetChildren") as Array;
+                if (frameChildren != null)
+                {
+                    int i;
+                    for (i = 0; i < frameChildren.Length; i++)
+                    {
+                        object child = frameChildren.GetValue(i);
+                        if (child == null || Object.ReferenceEquals(child, list) ||
+                            Object.ReferenceEquals(child, ringButton))
+                            continue;
+
+                        string name = Convert.ToString(GetMember(child, "name"));
+                        if (!String.IsNullOrEmpty(name) &&
+                            name.IndexOf("close", StringComparison.OrdinalIgnoreCase) >= 0)
+                            SetMember(child, "visible", false);
+                    }
+                }
+
+                Log("Personal Storage panel layout: x=" + FormatUiMember(frame, "x") +
+                    ", y=" + FormatUiMember(frame, "y") +
+                    ", width=" + FormatUiMember(frame, "width") +
+                    ", height=" + FormatUiMember(frame, "height") +
+                    ", ringButtonX=" + FormatUiMember(ringButton, "x") +
+                    ", ringButtonY=" + FormatUiMember(ringButton, "y") +
+                    ", listX=" + FormatUiMember(list, "x") +
+                    ", listY=" + FormatUiMember(list, "y") +
+                    ", listHeight=" + FormatUiMember(list, "height") +
+                    ", infoMaxRight=" + infoMaxRight + ".");
+                return true;
+            }
+            catch (Exception exception)
+            {
+                Log("Could not assemble separate personal Storage panel: " + exception);
+                return false;
+            }
         }
 
         private static void EnsureInventoryVerticalScrollBar(object list, object scrollPane)
