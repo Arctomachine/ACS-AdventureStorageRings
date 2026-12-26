@@ -813,28 +813,33 @@ namespace AdventureStorageRings
         {
             try
             {
-                Type managerType = FindType("RPGMapMgr");
-                if (managerType == null)
-                    managerType = FindType("XiaWorld.RPGMapMgr");
-                if (managerType == null)
-                    return false;
-
-                object manager = GetStaticMember(managerType, "Instance");
-                if (manager == null)
-                    return false;
-
-                object rpgNow = GetMember(manager, "RPGNow");
+                // RPGNow belongs to SL_RPG as a static field/property. It is
+                // not an instance member of RPGMapMgr; reading it there made
+                // this check return false even while an adventure was active.
+                Type rpgType = FindType("XiaWorld.SL_RPG");
+                object rpgNow = GetStaticMember(rpgType, "RPGNow");
                 if (rpgNow == null)
+                {
+                    Log("Adventure-map state: XiaWorld.SL_RPG.RPGNow is null.");
                     return false;
+                }
 
                 object baseEnterNpcs = GetMember(rpgNow, "BaseEnterNpcs");
                 IDictionary npcPacks = baseEnterNpcs as IDictionary;
-                bool active = npcPacks != null && npcPacks.Count > 0;
+                int packCount = npcPacks == null ? -1 : npcPacks.Count;
+                bool active = npcPacks != null && packCount > 0;
+
+                Log("Adventure-map state: RPGNowType=" + rpgNow.GetType().FullName +
+                    ", BaseEnterNpcsType=" +
+                    (baseEnterNpcs == null ? "<null>" : baseEnterNpcs.GetType().FullName) +
+                    ", BaseEnterNpcsCount=" + packCount +
+                    ", active=" + active + ".");
+
                 return active;
             }
             catch (Exception exception)
             {
-                Log("Could not verify adventure-map state; hiding the separate personal storage panel: " + exception.Message);
+                Log("Could not verify adventure-map state; hiding the separate personal storage panel: " + exception);
                 return false;
             }
         }
