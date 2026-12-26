@@ -1120,14 +1120,14 @@ namespace AdventureStorageRings
                     SetMember(list, "height", VanillaBagCellListHeight);
                     SetMember(list, "lineGap", InventoryRowGap);
 
-                    object scrollPane = GetMember(list, "scrollPane");
-                    if (scrollPane != null)
+                    object homeScrollPane = GetMember(list, "scrollPane");
+                    if (homeScrollPane != null)
                     {
-                        SetMember(scrollPane, "mouseWheelEnabled", true);
-                        Call(scrollPane, "SetSize",
+                        SetMember(homeScrollPane, "mouseWheelEnabled", true);
+                        Call(homeScrollPane, "SetSize",
                             ToFloat(GetMember(list, "width"), 322f),
                             VanillaBagCellListHeight);
-                        Call(scrollPane, "UpdateScrollBarVisible");
+                        Call(homeScrollPane, "UpdateScrollBarVisible");
                     }
 
                     Log("Personal storage frame hidden: adventureMap=" + adventureMap +
