@@ -751,7 +751,8 @@ namespace AdventureStorageRings
 
                 SetMember(list, "height", targetHeight);
                 SetBagCellBackgroundGeometry(list, targetHeight);
-                ReflowCharacterEquipmentPanel(list, panelExpansion);
+                // Do not move sibling equipment controls or resize the character window.
+                // The expanded inventory viewport remains confined to its own list.
 
                 Call(list, "SetBoundsChangedFlag");
                 Call(list, "EnsureBoundsCorrect");
@@ -825,75 +826,6 @@ namespace AdventureStorageRings
             float current = ToFloat(GetMember(target, member), 0f);
             float original = GetOriginalUiFloat(target, member, current);
             SetMember(target, member, original + offset);
-        }
-
-        private static void ReflowCharacterEquipmentPanel(object list, float expansion)
-        {
-            if (list == null)
-                return;
-
-            object equipmentWindow = GetMember(list, "parent");
-            if (equipmentWindow == null)
-                return;
-
-            // The six Artifact buttons are separate siblings, not children of
-            // n87. Move them below the expanded inventory grid.
-            Array children = Call(equipmentWindow, "GetChildren") as Array;
-            if (children != null)
-            {
-                int i;
-                for (i = 0; i < children.Length; i++)
-                {
-                    object child = children.GetValue(i);
-                    if (child == null)
-                        continue;
-
-                    string name = Convert.ToString(GetMember(child, "name"));
-                    if (name.StartsWith("AtkFabao", StringComparison.Ordinal))
-                        SetUiFloatFromOriginal(child, "y", expansion);
-                    else if (name == "n87" || name == "n122" ||
-                        name == "n167" || name == "n97")
-                        SetUiFloatFromOriginal(child, "y", expansion);
-                }
-            }
-
-            // Expand the equipment tab and its parent character panel so the
-            // shifted Artifact/secondary controls remain inside the framed UI.
-            SetUiFloatFromOriginal(equipmentWindow, "height", expansion);
-
-            object characterPanel = GetMember(equipmentWindow, "parent");
-            if (characterPanel != null)
-            {
-                SetUiFloatFromOriginal(characterPanel, "height", expansion);
-
-                Array panelChildren = Call(characterPanel, "GetChildren") as Array;
-                if (panelChildren != null)
-                {
-                    int i;
-                    for (i = 0; i < panelChildren.Length; i++)
-                    {
-                        object child = panelChildren.GetValue(i);
-                        if (child == null)
-                            continue;
-
-                        if (Convert.ToString(GetMember(child, "name")) == "frame" &&
-                            child.GetType().FullName == "XiaWorld.UI.InGame.UI_WindowFrame")
-                        {
-                            SetUiFloatFromOriginal(child, "height", expansion);
-                            break;
-                        }
-                    }
-                }
-
-                object outerWindow = GetMember(characterPanel, "parent");
-                if (outerWindow != null)
-                    SetUiFloatFromOriginal(outerWindow, "height", expansion);
-            }
-
-            Log("Reflowed equipment panel below expanded bag cells: expansion=" + expansion +
-                ", equipmentWindowHeight=" + ToFloat(GetMember(equipmentWindow, "height"), 0f) +
-                ", characterPanelHeight=" + (characterPanel == null ? -1f :
-                    ToFloat(GetMember(characterPanel, "height"), 0f)) + ".");
         }
 
         private static void SetBagCellBackgroundGeometry(object list, float viewportHeight)
