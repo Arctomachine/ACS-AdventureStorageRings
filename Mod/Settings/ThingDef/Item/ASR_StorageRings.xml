@@ -44,7 +44,7 @@
     -->
     <ThingDef Type="Item" Name="ASR_StorageRing">
       <ThingName>Storage Ring</ThingName>
-      <Desc>A finished storage ring. When equipped, it grants additional item slots to its owner's adventure-map inventory.</Desc>
+      <Desc>A finished storage ring. When equipped, right-click to open or close its personal storage (only on the adventure map).</Desc>
       <SelectAble>1</SelectAble>
       <VisualAble>1</VisualAble>
       <Rate>1</Rate>
