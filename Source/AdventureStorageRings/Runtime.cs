@@ -22,8 +22,10 @@ namespace AdventureStorageRings
         private static bool bagCellSiblingDiagnosticsLogged;
         private static object currentCharacterBagCellList;
         private static bool personalStoragePanelManuallyHidden;
-        private static object originalBagCellHeaderBackground;
-        private static bool originalBagCellHeaderBackgroundWasVisible;
+        private static readonly List<object> originalBagCellHeaderDecorations =
+            new List<object>();
+        private static readonly List<bool> originalBagCellHeaderDecorationVisibility =
+            new List<bool>();
         private static bool originalBagCellHeaderBackgroundCaptured;
         private const int MaxVisibleCharacterBagRows = 3;
         private const float VanillaBagCellListHeight = 72f;
@@ -742,7 +744,7 @@ namespace AdventureStorageRings
                     targetHeight += itemHeight * 0.5f;
 
                 SetMember(list, "height", targetHeight);
-                // The separate UI_WindowFrame contains the ring slot and list;
+                // The compact FairyGUI panel contains only the inventory list;
                 // no vanilla equipment/talisman controls are moved.
 
                 Call(list, "SetBoundsChangedFlag");
@@ -912,34 +914,40 @@ namespace AdventureStorageRings
                 float height = ToFloat(GetMember(sibling, "height"), 0f);
                 bool isImage = typeName != null &&
                     typeName.IndexOf("GImage", StringComparison.OrdinalIgnoreCase) >= 0;
-                bool matchesHeader = isImage &&
-                    Math.Abs(x - listX) <= 12f &&
-                    Math.Abs(y - listY) <= 12f &&
-                    width >= 120f && width <= 220f &&
-                    height >= 24f && height <= 52f;
+                bool isText = typeName != null &&
+                    typeName.IndexOf("GTextField", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool matchesHeader = (isImage || isText) &&
+                    Math.Abs(x - listX) <= 24f &&
+                    Math.Abs(y - listY) <= 20f &&
+                    width >= (isImage ? 120f : 60f) && width <= 240f &&
+                    height >= (isImage ? 24f : 14f) && height <= 56f;
 
                 if (!matchesHeader)
                     continue;
 
-                originalBagCellHeaderBackground = sibling;
-                originalBagCellHeaderBackgroundWasVisible =
-                    Convert.ToBoolean(GetMember(sibling, "visible"));
-                Log("Captured original bag-cell header background: name=" +
+                bool wasVisible = Convert.ToBoolean(GetMember(sibling, "visible"));
+                originalBagCellHeaderDecorations.Add(sibling);
+                originalBagCellHeaderDecorationVisibility.Add(wasVisible);
+                Log("Captured original bag-cell header decoration: name=" +
                     FormatUiMember(sibling, "name") + ", type=" + typeName +
                     ", x=" + x + ", y=" + y + ", width=" + width +
-                    ", height=" + height + ", visible=" +
-                    originalBagCellHeaderBackgroundWasVisible + ".");
-                break;
+                    ", height=" + height + ", visible=" + wasVisible + ".");
             }
         }
 
         private static void SetOriginalBagCellHeaderBackgroundVisible(bool visible)
         {
-            if (originalBagCellHeaderBackground == null)
-                return;
+            int i;
+            for (i = 0; i < originalBagCellHeaderDecorations.Count; i++)
+            {
+                object decoration = originalBagCellHeaderDecorations[i];
+                if (decoration == null)
+                    continue;
 
-            SetMember(originalBagCellHeaderBackground, "visible",
-                visible ? originalBagCellHeaderBackgroundWasVisible : false);
+                bool wasVisible = i < originalBagCellHeaderDecorationVisibility.Count &&
+                    originalBagCellHeaderDecorationVisibility[i];
+                SetMember(decoration, "visible", visible ? wasVisible : false);
+            }
         }
 
         private static void RemoveLegacyPersonalStorageToggle(object window)
@@ -1023,8 +1031,17 @@ namespace AdventureStorageRings
 
             object lineColor = CreateUnityColor(0.65f, 0.55f, 0.37f, 0.95f);
             object fillColor = CreateUnityColor(0.12f, 0.095f, 0.065f, 0.94f);
-            object roundedCorner = 4f;
-            object drawResult = Call(background, "DrawRect", 1f, lineColor, fillColor, roundedCorner);
+            object[] drawArguments = new object[] { 1f, lineColor, fillColor, 4f };
+            MethodInfo drawMethod = FindMethod(graphType, "DrawRect", drawArguments);
+            if (drawMethod == null)
+            {
+                drawArguments = new object[] { 1f, lineColor, fillColor };
+                drawMethod = FindMethod(graphType, "DrawRect", drawArguments);
+            }
+            if (drawMethod != null)
+                drawMethod.Invoke(background, drawArguments);
+            else
+                Log("WARNING: Could not find a compatible GGraph.DrawRect overload.");
             Call(frame, "AddChild", background);
 
             object title = Activator.CreateInstance(textType);
@@ -1041,8 +1058,8 @@ namespace AdventureStorageRings
             Call(title, "SetSize", width - 16f, 22f);
             Call(frame, "AddChild", title);
 
-            Log("Created compact FairyGUI storage panel; backgroundDrawn=" +
-                (drawResult != null) + ", width=" + width + ", height=" + height + ".");
+            Log("Created compact FairyGUI storage panel; drawRectFound=" +
+                (drawMethod != null) + ", width=" + width + ", height=" + height + ".");
             return frame;
         }
 
