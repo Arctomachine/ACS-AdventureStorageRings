@@ -238,6 +238,44 @@ namespace AdventureStorageRings.Patches
         }
     }
 
+    // Scroll only the character's expanded inventory when its own list is
+    // under the pointer. Stop bubbling so the character preview does not rotate
+    // from the same mouse-wheel event.
+    [HarmonyPatch]
+    internal static class CharacterBagCellMouseWheelPatch
+    {
+        private static MethodBase TargetMethod()
+        {
+            Type paneType = Runtime.FindType("FairyGUI.ScrollPane");
+            Type eventType = Runtime.FindType("FairyGUI.EventContext");
+            if (paneType == null || eventType == null)
+                return null;
+
+            return AccessTools.Method(paneType, "__mouseWheel", new Type[] { eventType });
+        }
+
+        private static bool Prepare()
+        {
+            try
+            {
+                MethodBase method = TargetMethod();
+                if (method == null)
+                    Runtime.Log("WARNING: Could not resolve FairyGUI.ScrollPane.__mouseWheel; inventory mouse-wheel scrolling is unavailable.");
+                return method != null;
+            }
+            catch (Exception exception)
+            {
+                Runtime.Log("Skipping character bag mouse-wheel patch: " + exception);
+                return false;
+            }
+        }
+
+        private static void Prefix(object __instance, object __0)
+        {
+            Runtime.StopCharacterPreviewWheelRotation(__instance, __0);
+        }
+    }
+
     // m_bagcell is a regular FairyGUI.GList. The prefix creates native pooled
     // default-item children before UpdateDate registers and binds them.
     [HarmonyPatch]
