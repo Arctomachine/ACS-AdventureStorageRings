@@ -598,6 +598,8 @@ namespace AdventureStorageRings
                 return;
             }
 
+            NormalizePersonalStoragePanelHost(ui, list);
+
             Type buttonType = FindType("XiaWorld.UI.InGame.UI_Bnt_EquipItem");
             Type slotType = FindType("XiaWorld.g_emEquipType");
             IDictionary buttons = GetMember(panel, "bnts") as IDictionary;
@@ -898,6 +900,10 @@ namespace AdventureStorageRings
             originalBagCellHeaderBackgroundCaptured = true;
             float listX = ToFloat(GetMember(list, "x"), 311f);
             float listY = ToFloat(GetMember(list, "y"), -40f);
+            float headerLeft = listX - 22f;
+            float headerTop = listY - 18f;
+            float headerRight = listX + 250f;
+            float headerBottom = listY + 45f;
             Array siblings = Call(window, "GetChildren") as Array;
             if (siblings == null)
                 return;
@@ -909,28 +915,31 @@ namespace AdventureStorageRings
                 if (sibling == null || Object.ReferenceEquals(sibling, list))
                     continue;
 
-                string typeName = sibling.GetType().FullName;
+                string typeName = sibling.GetType().FullName ?? String.Empty;
+                bool visualObject =
+                    typeName.IndexOf("GImage", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    typeName.IndexOf("GTextField", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    typeName.IndexOf("GComponent", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    typeName.IndexOf("GLoader", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    typeName.IndexOf("GGraph", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (!visualObject)
+                    continue;
+
                 float x = ToFloat(GetMember(sibling, "x"), 0f);
                 float y = ToFloat(GetMember(sibling, "y"), 0f);
                 float width = ToFloat(GetMember(sibling, "width"), 0f);
                 float height = ToFloat(GetMember(sibling, "height"), 0f);
-                bool isImage = typeName != null &&
-                    typeName.IndexOf("GImage", StringComparison.OrdinalIgnoreCase) >= 0;
-                bool isText = typeName != null &&
-                    typeName.IndexOf("GTextField", StringComparison.OrdinalIgnoreCase) >= 0;
-                bool matchesHeader = (isImage || isText) &&
-                    Math.Abs(x - listX) <= 24f &&
-                    Math.Abs(y - listY) <= 20f &&
-                    width >= (isImage ? 120f : 60f) && width <= 240f &&
-                    height >= (isImage ? 24f : 14f) && height <= 56f;
+                bool overlapsHeader = x < headerRight && x + width > headerLeft &&
+                    y < headerBottom && y + height > headerTop &&
+                    width >= 24f && height >= 10f;
 
-                if (!matchesHeader)
+                if (!overlapsHeader)
                     continue;
 
                 bool wasVisible = Convert.ToBoolean(GetMember(sibling, "visible"));
                 originalBagCellHeaderDecorations.Add(sibling);
                 originalBagCellHeaderDecorationVisibility.Add(wasVisible);
-                Log("Captured original bag-cell header decoration: name=" +
+                Log("Captured old inventory header element: name=" +
                     FormatUiMember(sibling, "name") + ", type=" + typeName +
                     ", x=" + x + ", y=" + y + ", width=" + width +
                     ", height=" + height + ", visible=" + wasVisible + ".");
@@ -950,6 +959,82 @@ namespace AdventureStorageRings
                     originalBagCellHeaderDecorationVisibility[i];
                 SetMember(decoration, "visible", visible ? wasVisible : false);
             }
+        }
+
+        private static void RemoveLegacyNativeStorageFrames(object parent, object list, object preferredParent)
+        {
+            if (parent == null)
+                return;
+
+            Array children = Call(parent, "GetChildren") as Array;
+            if (children == null)
+                return;
+
+            int removed = 0;
+            int i;
+            for (i = 0; i < children.Length; i++)
+            {
+                object child = children.GetValue(i);
+                if (child == null || Object.ReferenceEquals(child, list))
+                    continue;
+
+                string typeName = child.GetType().FullName ?? String.Empty;
+                string childName = Convert.ToString(GetMember(child, "name"));
+                bool isOldStorageFrame =
+                    typeName.IndexOf("UI_WindowFrame", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    (childName == PersonalStorageFrameName &&
+                     typeName != "FairyGUI.GComponent");
+                if (!isOldStorageFrame)
+                    continue;
+
+                object destination = preferredParent == null ? parent : preferredParent;
+                if (Object.ReferenceEquals(GetMember(list, "parent"), child))
+                    Call(destination, "AddChild", list);
+
+                Call(parent, "RemoveChild", child);
+                Call(child, "Dispose");
+                removed++;
+            }
+
+            if (removed > 0)
+                Log("Removed legacy native storage frame(s) by component type; count=" + removed + ".");
+        }
+
+        private static void NormalizePersonalStoragePanelHost(object window, object list)
+        {
+            if (window == null || list == null)
+                return;
+
+            object equipmentPage = GetMember(window, "parent");
+            RemoveLegacyNativeStorageFrames(window, list, window);
+            if (equipmentPage != null && !Object.ReferenceEquals(equipmentPage, window))
+                RemoveLegacyNativeStorageFrames(equipmentPage, list, window);
+
+            if (!Object.ReferenceEquals(GetMember(list, "parent"), window))
+                Call(window, "AddChild", list);
+
+            // Older builds counter-scaled the GList to compensate for the
+            // native frame scale. Reset it before measuring or arranging rows.
+            SetMember(list, "scaleX", 1f);
+            SetMember(list, "scaleY", 1f);
+
+            Array children = Call(list, "GetChildren") as Array;
+            if (children != null)
+            {
+                int i;
+                for (i = 0; i < children.Length; i++)
+                {
+                    object child = children.GetValue(i);
+                    if (child == null)
+                        continue;
+
+                    SetMember(child, "scaleX", 1f);
+                    SetMember(child, "scaleY", 1f);
+                }
+            }
+
+            CaptureOriginalBagCellHeaderBackground(window, list);
+            SetOriginalBagCellHeaderBackgroundVisible(false);
         }
 
         private static void RemoveLegacyPersonalStorageToggle(object window)
@@ -1049,6 +1134,22 @@ namespace AdventureStorageRings
                 Log("WARNING: Could not find a compatible GGraph.DrawRect overload.");
             Call(frame, "AddChild", background);
 
+            object header = Activator.CreateInstance(graphType);
+            SetMember(header, "name", "ASR_PersonalStorageHeader");
+            SetMember(header, "touchable", false);
+            Call(header, "SetSize", width, 30f);
+            object headerFill = CreateUnityColor(0.24f, 0.18f, 0.10f, 0.98f);
+            object[] headerDrawArguments = new object[] { 1f, lineColor, headerFill, 4f };
+            MethodInfo headerDrawMethod = FindMethod(graphType, "DrawRect", headerDrawArguments);
+            if (headerDrawMethod == null)
+            {
+                headerDrawArguments = new object[] { 1f, lineColor, headerFill };
+                headerDrawMethod = FindMethod(graphType, "DrawRect", headerDrawArguments);
+            }
+            if (headerDrawMethod != null)
+                headerDrawMethod.Invoke(header, headerDrawArguments);
+            Call(frame, "AddChild", header);
+
             object title = Activator.CreateInstance(textType);
             SetMember(title, "name", "ASR_PersonalStorageTitle");
             SetMember(title, "text", "Personal Storage");
@@ -1059,7 +1160,7 @@ namespace AdventureStorageRings
             if (titleColor != null)
                 SetMember(title, "color", titleColor);
             SetMember(title, "x", 8f);
-            SetMember(title, "y", 3f);
+            SetMember(title, "y", 4f);
             Call(title, "SetSize", width - 16f, 22f);
             Call(frame, "AddChild", title);
 
@@ -1138,6 +1239,8 @@ namespace AdventureStorageRings
 
                 CaptureOriginalBagCellHeaderBackground(window, list);
                 SetOriginalBagCellHeaderBackgroundVisible(false);
+                SetMember(list, "scaleX", 1f);
+                SetMember(list, "scaleY", 1f);
 
                 float listWidth = ToFloat(GetMember(list, "width"), 322f);
                 float listHeight = ToFloat(GetMember(list, "height"), VanillaBagCellListHeight);
