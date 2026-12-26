@@ -43,8 +43,8 @@ namespace AdventureStorageRings.Patches
         }
     }
 
-    // Slot 9 is a non-consumable equipment slot. Do not let the generic
-    // right-click item-use handler open a use confirmation for the ring.
+    // Slot 9 uses the normal right-click item-use gesture to toggle the
+    // owner's personal storage panel during an adventure.
     [HarmonyPatch]
     internal static class StorageRingRightClickPatch
     {
