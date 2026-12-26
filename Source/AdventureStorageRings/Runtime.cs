@@ -867,14 +867,13 @@ namespace AdventureStorageRings
             try
             {
                 object equipmentPage = GetMember(window, "parent");
-                object outerWindow = equipmentPage == null ? null : GetMember(equipmentPage, "parent");
-                if (outerWindow == null)
+                if (equipmentPage == null)
                 {
-                    Log("WARNING: Could not locate the character information window for the personal storage frame.");
+                    Log("WARNING: Could not locate the character information page for the personal storage frame.");
                     return false;
                 }
 
-                object frame = FindDirectChildByName(outerWindow, "ASR_PersonalStoragePanel");
+                object frame = FindDirectChildByName(window, "ASR_PersonalStoragePanel");
                 bool showPanel = IsAdventureMapActive() ||
                     GetHighestOccupiedBagCellCount(GetMember(currentEquipmentPanel, "npc")) >
                         VanillaCharacterBagCells;
@@ -923,16 +922,16 @@ namespace AdventureStorageRings
 
                     frame = created;
                     SetMember(frame, "name", "ASR_PersonalStoragePanel");
-                    Call(outerWindow, "AddChild", frame);
-                    if (!Object.ReferenceEquals(GetMember(frame, "parent"), outerWindow))
+                    Call(window, "AddChild", frame);
+                    if (!Object.ReferenceEquals(GetMember(frame, "parent"), window))
                     {
-                        Log("ERROR: Could not attach personal storage frame to the character information window.");
+                        Log("ERROR: Could not attach personal storage frame to UI_WindowEquip.");
                         return false;
                     }
                 }
-                else if (!Object.ReferenceEquals(GetMember(frame, "parent"), outerWindow))
+                else if (!Object.ReferenceEquals(GetMember(frame, "parent"), window))
                 {
-                    Call(outerWindow, "AddChild", frame);
+                    Call(window, "AddChild", frame);
                 }
 
                 float listWidth = ToFloat(GetMember(list, "width"), 322f);
@@ -942,21 +941,23 @@ namespace AdventureStorageRings
                 float panelWidth = listWidth + padding * 2f;
                 float panelHeight = listTop + listHeight + padding;
 
-                // UI_NpcInfo is the single child of the actual Wnd_NpcInfo
-                // FairyGUI Window. Sibling placement keeps this panel inside
-                // the same drag/close/toggle lifecycle as the character UI.
+                // UI_WindowEquip is positioned inside UI_NpcInfo at x=28,y=-5.
+                // Place the sibling panel immediately to the right of the
+                // whole character page, expressed in UI_WindowEquip coordinates.
                 float equipmentPageX = ToFloat(GetMember(equipmentPage, "x"), 0f);
                 float equipmentPageY = ToFloat(GetMember(equipmentPage, "y"), 0f);
                 float equipmentPageWidth = ToFloat(GetMember(equipmentPage, "width"), 398f);
-                SetMember(frame, "x", equipmentPageX + equipmentPageWidth + 12f);
-                SetMember(frame, "y", equipmentPageY);
+                float windowX = ToFloat(GetMember(window, "x"), 0f);
+                float windowY = ToFloat(GetMember(window, "y"), 0f);
+                SetMember(frame, "x", equipmentPageX + equipmentPageWidth + 12f - windowX);
+                SetMember(frame, "y", equipmentPageY - windowY);
 
-                // Explicit SetSize ensures the generated frame's actual
-                // component and its nine-slice background use the compact
-                // storage-panel dimensions, not the prefab's 432x533 defaults.
+                // Use the compact storage footprint rather than the frame
+                // prefab's default 432x533 dimensions.
                 Call(frame, "SetSize", panelWidth, panelHeight);
                 SetMember(frame, "width", panelWidth);
                 SetMember(frame, "height", panelHeight);
+                SetMember(frame, "draggable", true);
                 SetMember(frame, "visible", true);
 
                 SetMember(frame, "draggable", true);
@@ -984,7 +985,7 @@ namespace AdventureStorageRings
                     currentButtons.Contains(ringSlot) ? currentButtons[ringSlot] : null;
 
                 Log("Personal Storage panel layout: adventureMap=True" +
-                    ", parentType=" + outerWindow.GetType().FullName +
+                    ", parentType=" + window.GetType().FullName +
                     ", frameX=" + FormatUiMember(frame, "x") +
                     ", frameY=" + FormatUiMember(frame, "y") +
                     ", frameWidth=" + FormatUiMember(frame, "width") +
