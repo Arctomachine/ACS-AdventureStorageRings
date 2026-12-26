@@ -1155,6 +1155,7 @@ namespace AdventureStorageRings
                     frame = null;
                 }
 
+                bool createdFrame = false;
                 if (frame == null)
                 {
                     frame = CreatePersonalStoragePanel(window, panelWidth, panelHeight);
@@ -1167,6 +1168,7 @@ namespace AdventureStorageRings
                         Log("ERROR: Could not attach compact personal storage panel to UI_WindowEquip.");
                         return false;
                     }
+                    createdFrame = true;
                 }
                 else
                 {
@@ -1179,14 +1181,19 @@ namespace AdventureStorageRings
                         Call(title, "SetSize", panelWidth - 16f, 22f);
                 }
 
-                // Position to the right of the character equipment page.
-                float equipmentPageX = ToFloat(GetMember(equipmentPage, "x"), 0f);
-                float equipmentPageY = ToFloat(GetMember(equipmentPage, "y"), 0f);
-                float equipmentPageWidth = ToFloat(GetMember(equipmentPage, "width"), 398f);
-                float windowX = ToFloat(GetMember(window, "x"), 0f);
-                float windowY = ToFloat(GetMember(window, "y"), 0f);
-                SetMember(frame, "x", equipmentPageX + equipmentPageWidth + 12f - windowX);
-                SetMember(frame, "y", equipmentPageY - windowY);
+                // Set the initial position once. The frame is a child of the
+                // equipment window, so it follows that window while retaining
+                // the user's dragged position between inventory refreshes.
+                if (createdFrame)
+                {
+                    float equipmentPageX = ToFloat(GetMember(equipmentPage, "x"), 0f);
+                    float equipmentPageY = ToFloat(GetMember(equipmentPage, "y"), 0f);
+                    float equipmentPageWidth = ToFloat(GetMember(equipmentPage, "width"), 398f);
+                    float windowX = ToFloat(GetMember(window, "x"), 0f);
+                    float windowY = ToFloat(GetMember(window, "y"), 0f);
+                    SetMember(frame, "x", equipmentPageX + equipmentPageWidth + 12f - windowX);
+                    SetMember(frame, "y", equipmentPageY - windowY);
+                }
                 SetMember(frame, "draggable", true);
                 SetMember(frame, "visible",
                     !(personalStoragePanelManuallyHidden &&
