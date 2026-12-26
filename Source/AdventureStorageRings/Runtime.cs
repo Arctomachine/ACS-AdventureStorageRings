@@ -859,20 +859,6 @@ namespace AdventureStorageRings
             return null;
         }
 
-        private static object CreateVector2(float x, float y)
-        {
-            Type vectorType = FindType("UnityEngine.Vector2");
-            if (vectorType == null)
-                return null;
-
-            return Activator.CreateInstance(vectorType, new object[] { x, y });
-        }
-
-        private static float VectorComponent(object vector, string component, float fallback)
-        {
-            return ToFloat(GetMember(vector, component), fallback);
-        }
-
         private static bool EnsurePersonalStoragePanel(object window, object list)
         {
             if (window == null || list == null)
@@ -911,7 +897,7 @@ namespace AdventureStorageRings
                     object scrollPane = GetMember(list, "scrollPane");
                     if (scrollPane != null)
                     {
-                        SetMember(scrollPane, "mouseWheelEnabled", false);
+                        SetMember(scrollPane, "mouseWheelEnabled", true);
                         Call(scrollPane, "SetSize",
                             ToFloat(GetMember(list, "width"), 322f),
                             VanillaBagCellListHeight);
@@ -973,13 +959,10 @@ namespace AdventureStorageRings
                 SetMember(frame, "height", panelHeight);
                 SetMember(frame, "visible", true);
 
+                SetMember(frame, "draggable", true);
                 object title = GetMember(frame, "m_title");
                 if (title != null)
-                {
                     SetMember(title, "text", "Personal Storage");
-                    // Drag by the title bar without intercepting cell clicks.
-                    SetMember(title, "draggable", true);
-                }
 
                 // Keep the Storage Ring equipment slot on its normal equipment
                 // panel; only the personal inventory list moves to this frame.
@@ -995,20 +978,23 @@ namespace AdventureStorageRings
                 SetMember(list, "x", padding);
                 SetMember(list, "y", listTop);
 
+                IDictionary currentButtons = GetMember(currentEquipmentPanel, "bnts") as IDictionary;
+                object ringSlot = GetStorageRingSlotKey();
+                object ringButton = currentButtons != null && ringSlot != null &&
+                    currentButtons.Contains(ringSlot) ? currentButtons[ringSlot] : null;
+
                 Log("Personal Storage panel layout: adventureMap=True" +
                     ", parentType=" + outerWindow.GetType().FullName +
                     ", frameX=" + FormatUiMember(frame, "x") +
                     ", frameY=" + FormatUiMember(frame, "y") +
                     ", frameWidth=" + FormatUiMember(frame, "width") +
                     ", frameHeight=" + FormatUiMember(frame, "height") +
+                    ", frameDraggable=" + FormatUiMember(frame, "draggable") +
                     ", listX=" + FormatUiMember(list, "x") +
                     ", listY=" + FormatUiMember(list, "y") +
                     ", listHeight=" + FormatUiMember(list, "height") +
-                    ", ringSlotParentIsEquipmentWindow=" +
-                        Object.ReferenceEquals(GetMember(GetMember(currentEquipmentPanel, "bnts") is IDictionary ?
-                            ((IDictionary)GetMember(currentEquipmentPanel, "bnts")).Contains(GetStorageRingSlotKey())
-                                ? ((IDictionary)GetMember(currentEquipmentPanel, "bnts"))[GetStorageRingSlotKey()]
-                                : null : null, "parent"), window) + ".");
+                    ", ringButtonParentIsEquipmentWindow=" +
+                        Object.ReferenceEquals(GetMember(ringButton, "parent"), window) + ".");
                 return true;
             }
             catch (Exception exception)
