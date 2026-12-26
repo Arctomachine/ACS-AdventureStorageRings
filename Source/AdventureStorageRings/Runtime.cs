@@ -22,6 +22,8 @@ namespace AdventureStorageRings
         private static bool bagCellSiblingDiagnosticsLogged;
         private static object currentCharacterBagCellList;
         private static bool personalStoragePanelManuallyHidden;
+        private static int personalStoragePanelManuallyHiddenNpcId = -1;
+        private static int personalStoragePanelCurrentNpcId = -1;
         private static readonly List<object> originalBagCellHeaderDecorations =
             new List<object>();
         private static readonly List<bool> originalBagCellHeaderDecorationVisibility =
@@ -997,6 +999,8 @@ namespace AdventureStorageRings
 
                 bool show = !Convert.ToBoolean(GetMember(frame, "visible"));
                 personalStoragePanelManuallyHidden = !show;
+                personalStoragePanelManuallyHiddenNpcId =
+                    ToInt(GetMember(npc, "ID"), -1);
                 SetMember(frame, "visible", show);
                 Log("Storage Ring used; personal storage panel visible=" + show + ".");
                 return true;
@@ -1021,6 +1025,7 @@ namespace AdventureStorageRings
 
             object frame = Activator.CreateInstance(componentType);
             SetMember(frame, "name", PersonalStorageFrameName);
+            SetMember(frame, "touchable", true);
             SetMember(frame, "draggable", true);
             Call(frame, "SetSize", width, height);
 
@@ -1078,6 +1083,14 @@ namespace AdventureStorageRings
                 }
 
                 object npc = GetMember(currentEquipmentPanel, "npc");
+                int npcId = ToInt(GetMember(npc, "ID"), -1);
+                if (npcId != personalStoragePanelCurrentNpcId)
+                {
+                    personalStoragePanelCurrentNpcId = npcId;
+                    personalStoragePanelManuallyHidden = false;
+                    personalStoragePanelManuallyHiddenNpcId = -1;
+                }
+
                 object frame = FindDirectChildByName(window, PersonalStorageFrameName);
                 bool adventureMap = IsAdventureMapActive(npc);
                 int occupiedCells = GetHighestOccupiedBagCellCount(npc);
@@ -1088,6 +1101,7 @@ namespace AdventureStorageRings
                 if (!showPanel)
                 {
                     personalStoragePanelManuallyHidden = false;
+                    personalStoragePanelManuallyHiddenNpcId = -1;
                     if (frame != null)
                     {
                         if (Object.ReferenceEquals(GetMember(list, "parent"), frame))
@@ -1174,7 +1188,9 @@ namespace AdventureStorageRings
                 SetMember(frame, "x", equipmentPageX + equipmentPageWidth + 12f - windowX);
                 SetMember(frame, "y", equipmentPageY - windowY);
                 SetMember(frame, "draggable", true);
-                SetMember(frame, "visible", !personalStoragePanelManuallyHidden);
+                SetMember(frame, "visible",
+                    !(personalStoragePanelManuallyHidden &&
+                      personalStoragePanelManuallyHiddenNpcId == npcId));
 
                 // Keep slots at their native dimensions and spacing. The
                 // previous frame-scale compensation doubled every row.
