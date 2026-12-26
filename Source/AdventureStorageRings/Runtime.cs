@@ -809,40 +809,60 @@ namespace AdventureStorageRings
             Call(context, "StopPropagation");
         }
 
+        private static string DescribeAdventureStateValue(object value)
+        {
+            if (value == null)
+                return "null";
+
+            Type valueType = value.GetType();
+            if (value is string || valueType.IsPrimitive || valueType.IsEnum ||
+                value is decimal)
+                return valueType.FullName + "(" + Convert.ToString(value,
+                    System.Globalization.CultureInfo.InvariantCulture) + ")";
+
+            IDictionary dictionary = value as IDictionary;
+            if (dictionary != null)
+                return valueType.FullName + "(count=" + dictionary.Count + ")";
+
+            ICollection collection = value as ICollection;
+            if (collection != null)
+                return valueType.FullName + "(count=" + collection.Count + ")";
+
+            return valueType.FullName;
+        }
+
         private static string DescribeAdventureStateMembers(Type type, object instance)
         {
             if (type == null)
                 return "<type-not-found>";
 
-            string description = type.FullName + "{";
+            string description = type.FullName + "[";
             int written = 0;
             BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic |
                 BindingFlags.Static | BindingFlags.Instance;
 
             FieldInfo[] fields = type.GetFields(flags);
             int i;
-            for (i = 0; i < fields.Length && written < 24; i++)
+            for (i = 0; i < fields.Length && written < 32; i++)
             {
                 FieldInfo field = fields[i];
                 string name = field.Name;
                 if (name.IndexOf("RPG", StringComparison.OrdinalIgnoreCase) < 0 &&
                     name.IndexOf("Now", StringComparison.OrdinalIgnoreCase) < 0 &&
                     name.IndexOf("Map", StringComparison.OrdinalIgnoreCase) < 0 &&
-                    name.IndexOf("BaseEnter", StringComparison.OrdinalIgnoreCase) < 0)
+                    name.IndexOf("World", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    name.IndexOf("Adventure", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    name.IndexOf("BaseEnter", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    name.IndexOf("Enter", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    name.IndexOf("NoRPG", StringComparison.OrdinalIgnoreCase) < 0)
                     continue;
 
-                object value = null;
                 string valueDescription = "<unread>";
                 try
                 {
                     if (field.IsStatic || instance != null)
-                    {
-                        value = field.GetValue(field.IsStatic ? null : instance);
-                        valueDescription = value == null ? "null" :
-                            (value is IDictionary
-                                ? value.GetType().FullName + "(count=" + ((IDictionary)value).Count + ")"
-                                : value.GetType().FullName);
-                    }
+                        valueDescription = DescribeAdventureStateValue(
+                            field.GetValue(field.IsStatic ? null : instance));
                 }
                 catch (Exception exception)
                 {
@@ -851,19 +871,24 @@ namespace AdventureStorageRings
 
                 if (written > 0)
                     description += ", ";
-                description += name + ":" + field.FieldType.FullName + "=" + valueDescription;
+                description += name + (field.IsStatic ? "[static]" : "[instance]") +
+                    "=" + valueDescription;
                 written++;
             }
 
             PropertyInfo[] properties = type.GetProperties(flags);
-            for (i = 0; i < properties.Length && written < 32; i++)
+            for (i = 0; i < properties.Length && written < 40; i++)
             {
                 PropertyInfo property = properties[i];
                 string name = property.Name;
                 if (name.IndexOf("RPG", StringComparison.OrdinalIgnoreCase) < 0 &&
                     name.IndexOf("Now", StringComparison.OrdinalIgnoreCase) < 0 &&
                     name.IndexOf("Map", StringComparison.OrdinalIgnoreCase) < 0 &&
-                    name.IndexOf("BaseEnter", StringComparison.OrdinalIgnoreCase) < 0)
+                    name.IndexOf("World", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    name.IndexOf("Adventure", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    name.IndexOf("BaseEnter", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    name.IndexOf("Enter", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    name.IndexOf("NoRPG", StringComparison.OrdinalIgnoreCase) < 0)
                     continue;
 
                 if (property.GetIndexParameters().Length != 0)
@@ -876,11 +901,8 @@ namespace AdventureStorageRings
                 string valueDescription = "<unread>";
                 try
                 {
-                    object value = property.GetValue(getter.IsStatic ? null : instance, null);
-                    valueDescription = value == null ? "null" :
-                        (value is IDictionary
-                            ? value.GetType().FullName + "(count=" + ((IDictionary)value).Count + ")"
-                            : value.GetType().FullName);
+                    valueDescription = DescribeAdventureStateValue(
+                        property.GetValue(getter.IsStatic ? null : instance, null));
                 }
                 catch (Exception exception)
                 {
@@ -889,49 +911,114 @@ namespace AdventureStorageRings
 
                 if (written > 0)
                     description += ", ";
-                description += name + ":" + property.PropertyType.FullName + "=" + valueDescription;
+                description += name + (getter.IsStatic ? "[static]" : "[instance]") +
+                    "=" + valueDescription;
                 written++;
             }
 
-            return description + "}";
+            return description + "]";
         }
 
-        internal static bool IsAdventureMapActive()
+        private static string DescribeStaticSlRpgReferences(Type slRpgType)
+        {
+            if (slRpgType == null)
+                return "<SL_RPG-type-not-found>";
+
+            string description = String.Empty;
+            int written = 0;
+            Assembly[] assemblies = AppDomain.CurrentDomain.GetAssemblies();
+            int a;
+            for (a = 0; a < assemblies.Length && written < 24; a++)
+            {
+                Type[] types;
+                try
+                {
+                    types = assemblies[a].GetTypes();
+                }
+                catch (ReflectionTypeLoadException exception)
+                {
+                    types = exception.Types;
+                }
+                catch
+                {
+                    continue;
+                }
+
+                int t;
+                for (t = 0; t < types.Length && written < 24; t++)
+                {
+                    Type candidateType = types[t];
+                    if (candidateType == null)
+                        continue;
+
+                    FieldInfo[] fields;
+                    try
+                    {
+                        fields = candidateType.GetFields(
+                            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+                    }
+                    catch
+                    {
+                        continue;
+                    }
+
+                    int fieldIndex;
+                    for (fieldIndex = 0; fieldIndex < fields.Length && written < 24; fieldIndex++)
+                    {
+                        FieldInfo field = fields[fieldIndex];
+                        if (!slRpgType.IsAssignableFrom(field.FieldType))
+                            continue;
+
+                        string valueDescription = "<unread>";
+                        try
+                        {
+                            valueDescription = DescribeAdventureStateValue(field.GetValue(null));
+                        }
+                        catch (Exception exception)
+                        {
+                            valueDescription = "<" + exception.GetType().Name + ">";
+                        }
+
+                        if (written > 0)
+                            description += "; ";
+                        description += candidateType.FullName + "." + field.Name +
+                            "=" + valueDescription;
+                        written++;
+                    }
+                }
+            }
+
+            return written == 0 ? "<no-static-SL_RPG-references>" : description;
+        }
+
+        internal static bool IsAdventureMapActive(object currentNpc)
         {
             try
             {
-                // Inspect both candidate owners. Earlier versions alternated
-                // between RPGMapMgr.Instance.RPGNow and SL_RPG.RPGNow, but the
-                // latter is null in the current adventure-map runtime.
                 Type managerType = FindType("XiaWorld.RPGMapMgr");
                 if (managerType == null)
                     managerType = FindType("RPGMapMgr");
 
                 object manager = GetStaticMember(managerType, "Instance");
                 object managerRpgNow = GetMember(manager, "RPGNow");
+                object managerRpgInfo = GetMember(manager, "_RPGInfo");
 
                 Type rpgType = FindType("XiaWorld.SL_RPG");
-                object rpgNow = GetStaticMember(rpgType, "RPGNow");
-                object rpgInstance = GetStaticMember(rpgType, "Instance");
-                object instanceRpgNow = GetMember(rpgInstance, "RPGNow");
+                object staticRpgNow = GetStaticMember(rpgType, "RPGNow");
                 object staticBaseEnterNpcs = GetStaticMember(rpgType, "BaseEnterNpcs");
 
                 object[] candidates = new object[]
                 {
                     managerRpgNow,
-                    manager,
-                    rpgNow,
-                    instanceRpgNow,
-                    rpgInstance,
+                    managerRpgInfo,
+                    staticRpgNow,
                     staticBaseEnterNpcs
                 };
                 string[] candidateNames = new string[]
                 {
                     "RPGMapMgr.Instance.RPGNow",
-                    "RPGMapMgr.Instance",
+                    "RPGMapMgr.Instance._RPGInfo",
                     "SL_RPG.RPGNow",
-                    "SL_RPG.Instance.RPGNow",
-                    "SL_RPG.Instance",
                     "SL_RPG.BaseEnterNpcs"
                 };
 
@@ -952,14 +1039,21 @@ namespace AdventureStorageRings
                     if (candidateSummary.Length > 0)
                         candidateSummary += "; ";
                     candidateSummary += candidateNames[i] + "=" +
-                        (candidate == null ? "null" : candidate.GetType().FullName) +
+                        DescribeAdventureStateValue(candidate) +
                         ", BaseEnterNpcsCount=" + packCount;
                 }
 
                 Log("Adventure-map state candidates: " + candidateSummary + ".");
-                Log("Adventure-map state members: RPGMapMgr=" +
+                Log("Adventure-map state manager members: " +
                     DescribeAdventureStateMembers(managerType, manager) +
-                    "; SL_RPG=" + DescribeAdventureStateMembers(rpgType, rpgInstance) + ".");
+                    "; nested RPG info: " +
+                    DescribeAdventureStateMembers(managerRpgInfo == null ? null : managerRpgInfo.GetType(),
+                        managerRpgInfo) +
+                    "; SL_RPG static refs: " + DescribeStaticSlRpgReferences(rpgType) + ".");
+                Log("Adventure-map current NPC state: " +
+                    DescribeAdventureStateMembers(currentNpc == null ? null : currentNpc.GetType(),
+                        currentNpc) + ".");
+
                 return active;
             }
             catch (Exception exception)
@@ -1004,7 +1098,7 @@ namespace AdventureStorageRings
                 }
 
                 object frame = FindDirectChildByName(window, "ASR_PersonalStoragePanel");
-                bool adventureMap = IsAdventureMapActive();
+                bool adventureMap = IsAdventureMapActive(GetMember(currentEquipmentPanel, "npc"));
                 int occupiedCells = GetHighestOccupiedBagCellCount(
                     GetMember(currentEquipmentPanel, "npc"));
                 bool showPanel = adventureMap || occupiedCells > VanillaCharacterBagCells;
