@@ -959,8 +959,6 @@ namespace AdventureStorageRings
                 SetMember(frame, "height", panelHeight);
                 SetMember(frame, "draggable", true);
                 SetMember(frame, "visible", true);
-
-                SetMember(frame, "draggable", true);
                 object title = GetMember(frame, "m_title");
                 if (title != null)
                     SetMember(title, "text", "Personal Storage");
