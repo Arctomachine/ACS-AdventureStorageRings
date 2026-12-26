@@ -874,9 +874,10 @@ namespace AdventureStorageRings
                 }
 
                 object frame = FindDirectChildByName(window, "ASR_PersonalStoragePanel");
-                bool showPanel = IsAdventureMapActive() ||
-                    GetHighestOccupiedBagCellCount(GetMember(currentEquipmentPanel, "npc")) >
-                        VanillaCharacterBagCells;
+                bool adventureMap = IsAdventureMapActive();
+                int occupiedCells = GetHighestOccupiedBagCellCount(
+                    GetMember(currentEquipmentPanel, "npc"));
+                bool showPanel = adventureMap || occupiedCells > VanillaCharacterBagCells;
 
                 if (!showPanel)
                 {
@@ -903,7 +904,9 @@ namespace AdventureStorageRings
                         Call(scrollPane, "UpdateScrollBarVisible");
                     }
 
-                    Log("Personal storage frame hidden outside adventure map; ring slot remains in the normal equipment panel.");
+                    Log("Personal storage frame hidden: adventureMap=" + adventureMap +
+                        ", occupiedCells=" + occupiedCells +
+                        "; ring slot remains in the normal equipment panel.");
                     return true;
                 }
 
@@ -982,7 +985,8 @@ namespace AdventureStorageRings
                 object ringButton = currentButtons != null && ringSlot != null &&
                     currentButtons.Contains(ringSlot) ? currentButtons[ringSlot] : null;
 
-                Log("Personal Storage panel layout: adventureMap=True" +
+                Log("Personal Storage panel layout: adventureMap=" + adventureMap +
+                    ", occupiedCells=" + occupiedCells +
                     ", parentType=" + window.GetType().FullName +
                     ", frameX=" + FormatUiMember(frame, "x") +
                     ", frameY=" + FormatUiMember(frame, "y") +
