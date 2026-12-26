@@ -71,7 +71,7 @@ namespace AdventureStorageRings.Patches
             }
         }
 
-        private static bool Prefix(object __0)
+        private static bool Prefix(object __instance, object __0)
         {
             if (__0 == null)
                 return true;
@@ -79,7 +79,12 @@ namespace AdventureStorageRings.Patches
             object sender = Runtime.GetMember(__0, "sender");
             object data = Runtime.GetMember(sender, "data");
             if (Runtime.ToInt(data, -1) == Runtime.StorageRingSlot)
+            {
+                // Storage Ring use is the normal right-click item action.
+                // Runtime gates it to adventure maps and toggles the panel.
+                Runtime.TogglePersonalStorageFromRingUse(__instance, __0);
                 return false;
+            }
 
             return true;
         }
