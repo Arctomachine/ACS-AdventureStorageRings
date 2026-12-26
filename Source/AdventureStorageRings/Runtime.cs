@@ -825,7 +825,7 @@ namespace AdventureStorageRings
                     ", halfFourthRow=" + showHalfFourthRow +
                     ", rowPitch=" + rowPitch +
                     ", viewportHeight=" + ToFloat(GetMember(list, "height"), 0f) +
-                    ", panelExpansion=" + panelExpansion +
+                    ", separatePanel=true" +
                     ", contentHeight=" + contentHeight +
                     ", viewHeight=" + viewHeight +
                     ", verticalScrollBar=" + (verticalScrollBar == null ? "<none>" : verticalScrollBar.GetType().FullName) +
@@ -834,7 +834,7 @@ namespace AdventureStorageRings
                     ", scrollType=" + (scrollType == null ? "<unavailable>" : Convert.ToString(scrollType)) +
                     ", mouseWheelEnabled=" + (wheelEnabled == null ? "<unavailable>" : Convert.ToString(wheelEnabled)) + ".");
 
-                LogBagCellBackgroundSiblings(list, originalListHeight);
+                LogBagCellBackgroundSiblings(list, ToFloat(GetMember(list, "height"), 0f));
             }
             catch (Exception exception)
             {
