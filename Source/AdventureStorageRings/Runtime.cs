@@ -420,11 +420,9 @@ namespace AdventureStorageRings
                 }
 
                 object button = buttons.Contains(slot) ? buttons[slot] : null;
-                object buttonParent = GetMember(button, "parent");
-                bool buttonInStoragePanel = IsStoragePanelForWindow(buttonParent, window);
                 bool slotWasValid = button != null &&
                     buttonType.IsInstanceOfType(button) &&
-                    (Object.ReferenceEquals(buttonParent, window) || buttonInStoragePanel);
+                    Object.ReferenceEquals(GetMember(button, "parent"), window);
                 if (button != null && !buttonType.IsInstanceOfType(button))
                 {
                     Log("WARNING: Slot 9 dictionary entry is not a UI_Bnt_EquipItem; replacing it.");
@@ -432,30 +430,6 @@ namespace AdventureStorageRings
                 }
 
                 bool needsRepair = !slotWasValid;
-
-                // Recover the button from the dedicated storage frame or the
-                // equipment window if the bnts dictionary was rebuilt.
-                if (button == null)
-                {
-                    object storagePanel = FindDirectChildByName(window, "ASR_PersonalStoragePanel");
-                    Array panelChildren = storagePanel == null ? null :
-                        Call(storagePanel, "GetChildren") as Array;
-                    if (panelChildren != null)
-                    {
-                        int panelIndex;
-                        for (panelIndex = 0; panelIndex < panelChildren.Length; panelIndex++)
-                        {
-                            object candidate = panelChildren.GetValue(panelIndex);
-                            if (candidate != null && buttonType.IsInstanceOfType(candidate) &&
-                                ToInt(GetMember(candidate, "data"), -1) == StorageRingSlot)
-                            {
-                                button = candidate;
-                                break;
-                            }
-                        }
-                    }
-                }
-
                 if (button == null)
                 {
                     Array windowChildren = Call(window, "GetChildren") as Array;
@@ -512,39 +486,22 @@ namespace AdventureStorageRings
                 }
 
                 object parent = GetMember(button, "parent");
-                buttonInStoragePanel = IsStoragePanelForWindow(parent, window);
-                if (!Object.ReferenceEquals(parent, window) && !buttonInStoragePanel)
+                if (!Object.ReferenceEquals(parent, window))
                 {
                     Call(window, "AddChild", button);
                     parent = GetMember(button, "parent");
                 }
 
-                buttonInStoragePanel = IsStoragePanelForWindow(parent, window);
-                if (!Object.ReferenceEquals(parent, window) && !buttonInStoragePanel)
+                if (!Object.ReferenceEquals(parent, window))
                 {
-                    Log("ERROR: Could not attach the Storage Ring button to its equipment UI.");
+                    Log("ERROR: Could not attach the Storage Ring button to UI_WindowEquip.");
                     return false;
                 }
 
-                if (buttonInStoragePanel)
-                {
-                    SetMember(button, "x", 12f);
-                    SetMember(button, "y", 32f);
-                }
-                else
-                {
-                    float windowWidth = 563f;
-                    float buttonWidth = 64f;
-                    object widthValue = GetMember(window, "width");
-                    object buttonWidthValue = GetMember(button, "width");
-                    if (widthValue != null)
-                        windowWidth = Convert.ToSingle(widthValue);
-                    if (buttonWidthValue != null)
-                        buttonWidth = Convert.ToSingle(buttonWidthValue);
-
-                    SetMember(button, "x", Math.Max(0f, (windowWidth - buttonWidth) / 2f));
-                    SetMember(button, "y", 62f);
-                }
+                float windowWidth = ToFloat(GetMember(window, "width"), 563f);
+                float buttonWidth = ToFloat(GetMember(button, "width"), 64f);
+                SetMember(button, "x", Math.Max(0f, (windowWidth - buttonWidth) / 2f));
+                SetMember(button, "y", 62f);
                 SetMember(button, "visible", true);
                 SetMember(button, "data", slot);
 
@@ -722,17 +679,7 @@ namespace AdventureStorageRings
             // the ring slot and personal cells into a separate framed panel.
             ExpandBagCellListToFit(list, children, requiredCount);
 
-            object ringSlot = GetStorageRingSlotKey();
-            object ringButton = ringSlot != null && buttons.Contains(ringSlot)
-                ? buttons[ringSlot]
-                : null;
-            if (ringButton == null)
-            {
-                Log("WARNING: Storage Ring button is not registered; cannot assemble the separate panel yet.");
-                return;
-            }
-
-            EnsurePersonalStoragePanel(ui, list, ringButton);
+            EnsurePersonalStoragePanel(ui, list);
 
             children = Call(list, "GetChildren") as Array;
             LogBagCellUiLayout(list, children);
@@ -862,11 +809,34 @@ namespace AdventureStorageRings
             Call(context, "StopPropagation");
         }
 
-        private static bool IsStoragePanelForWindow(object candidate, object window)
+        internal static bool IsAdventureMapActive()
         {
-            return candidate != null &&
-                Object.ReferenceEquals(GetMember(candidate, "parent"), window) &&
-                Convert.ToString(GetMember(candidate, "name")) == "ASR_PersonalStoragePanel";
+            try
+            {
+                Type managerType = FindType("RPGMapMgr");
+                if (managerType == null)
+                    managerType = FindType("XiaWorld.RPGMapMgr");
+                if (managerType == null)
+                    return false;
+
+                object manager = GetStaticMember(managerType, "Instance");
+                if (manager == null)
+                    return false;
+
+                object rpgNow = GetMember(manager, "RPGNow");
+                if (rpgNow == null)
+                    return false;
+
+                object baseEnterNpcs = GetMember(rpgNow, "BaseEnterNpcs");
+                IDictionary npcPacks = baseEnterNpcs as IDictionary;
+                bool active = npcPacks != null && npcPacks.Count > 0;
+                return active;
+            }
+            catch (Exception exception)
+            {
+                Log("Could not verify adventure-map state; hiding the separate personal storage panel: " + exception.Message);
+                return false;
+            }
         }
 
         private static object FindDirectChildByName(object parent, string name)
@@ -903,196 +873,142 @@ namespace AdventureStorageRings
             return ToFloat(GetMember(vector, component), fallback);
         }
 
-        private static bool EnsurePersonalStoragePanel(object window, object list, object ringButton)
+        private static bool EnsurePersonalStoragePanel(object window, object list)
         {
-            if (window == null || list == null || ringButton == null)
+            if (window == null || list == null)
                 return false;
 
             try
             {
+                object equipmentPage = GetMember(window, "parent");
+                object outerWindow = equipmentPage == null ? null : GetMember(equipmentPage, "parent");
+                if (outerWindow == null)
+                {
+                    Log("WARNING: Could not locate the character information window for the personal storage frame.");
+                    return false;
+                }
+
+                object frame = FindDirectChildByName(outerWindow, "ASR_PersonalStoragePanel");
+                bool showPanel = IsAdventureMapActive() ||
+                    GetHighestOccupiedBagCellCount(GetMember(currentEquipmentPanel, "npc")) >
+                        VanillaCharacterBagCells;
+
+                if (!showPanel)
+                {
+                    if (frame != null)
+                        SetMember(frame, "visible", false);
+
+                    // Home-map UI stays on the vanilla six-cell layout. The
+                    // ring equipment slot itself remains in UI_WindowEquip.
+                    if (!Object.ReferenceEquals(GetMember(list, "parent"), window))
+                        Call(window, "AddChild", list);
+
+                    SetMember(list, "x", 311f);
+                    SetMember(list, "y", -40f);
+                    SetMember(list, "height", VanillaBagCellListHeight);
+                    SetMember(list, "lineGap", InventoryRowGap);
+
+                    object scrollPane = GetMember(list, "scrollPane");
+                    if (scrollPane != null)
+                    {
+                        SetMember(scrollPane, "mouseWheelEnabled", false);
+                        Call(scrollPane, "SetSize",
+                            ToFloat(GetMember(list, "width"), 322f),
+                            VanillaBagCellListHeight);
+                        Call(scrollPane, "UpdateScrollBarVisible");
+                    }
+
+                    Log("Personal storage frame hidden outside adventure map; ring slot remains in the normal equipment panel.");
+                    return true;
+                }
+
                 Type frameType = FindType("XiaWorld.UI.InGame.UI_WindowFrame");
                 Type packageType = FindType("FairyGUI.UIPackage");
                 const string frameUrl = "ui://0xrxw6g7hdhl1j";
 
-                object frame = FindDirectChildByName(window, "ASR_PersonalStoragePanel");
                 if (frame == null)
                 {
                     object created = CallStatic(packageType, "CreateObjectFromURL", frameUrl);
                     if (created == null || frameType == null || !frameType.IsInstanceOfType(created))
                     {
-                        Log("ERROR: Could not create a native UI_WindowFrame for the personal Storage Ring panel.");
+                        Log("ERROR: Could not create native UI_WindowFrame for personal storage.");
                         return false;
                     }
 
                     frame = created;
                     SetMember(frame, "name", "ASR_PersonalStoragePanel");
-
-                    // Keep the frame behind the existing equipment controls.
-                    // It remains a child of UI_WindowEquip and follows tab visibility.
-                    Call(window, "AddChildAt", frame, 1);
-                    if (!Object.ReferenceEquals(GetMember(frame, "parent"), window))
+                    Call(outerWindow, "AddChild", frame);
+                    if (!Object.ReferenceEquals(GetMember(frame, "parent"), outerWindow))
                     {
-                        Log("ERROR: Could not attach the personal Storage Ring frame to UI_WindowEquip.");
+                        Log("ERROR: Could not attach personal storage frame to the character information window.");
                         return false;
                     }
-
-                    Log("Created separate personal Storage Ring panel from " + frameUrl + ".");
+                }
+                else if (!Object.ReferenceEquals(GetMember(frame, "parent"), outerWindow))
+                {
+                    Call(outerWindow, "AddChild", frame);
                 }
 
                 float listWidth = ToFloat(GetMember(list, "width"), 322f);
                 float listHeight = ToFloat(GetMember(list, "height"), VanillaBagCellListHeight);
-                const float padding = 12f;
-                const float listTop = 112f;
+                const float padding = 8f;
+                const float listTop = 42f;
                 float panelWidth = listWidth + padding * 2f;
-                float panelHeight = listTop + listHeight + 14f;
+                float panelHeight = listTop + listHeight + padding;
 
-                // Find the right edge of all existing UI_NpcInfo contents.
-                // The new panel is moved outside that region rather than
-                // stretching or translating the vanilla equipment layout.
-                object infoParent = GetMember(window, "parent");
-                object root = GetStaticMember(FindType("FairyGUI.GRoot"), "inst");
-                float infoMaxRight = 0f;
-                if (infoParent != null)
-                {
-                    Array infoChildren = Call(infoParent, "GetChildren") as Array;
-                    if (infoChildren != null)
-                    {
-                        int i;
-                        for (i = 0; i < infoChildren.Length; i++)
-                        {
-                            object sibling = infoChildren.GetValue(i);
-                            if (sibling == null || Object.ReferenceEquals(sibling, window))
-                                continue;
+                // UI_NpcInfo is the single child of the actual Wnd_NpcInfo
+                // FairyGUI Window. Sibling placement keeps this panel inside
+                // the same drag/close/toggle lifecycle as the character UI.
+                float equipmentPageX = ToFloat(GetMember(equipmentPage, "x"), 0f);
+                float equipmentPageY = ToFloat(GetMember(equipmentPage, "y"), 0f);
+                float equipmentPageWidth = ToFloat(GetMember(equipmentPage, "width"), 398f);
+                SetMember(frame, "x", equipmentPageX + equipmentPageWidth + 12f);
+                SetMember(frame, "y", equipmentPageY);
 
-                            object visibleValue = GetMember(sibling, "visible");
-                            if (visibleValue != null && !Convert.ToBoolean(visibleValue))
-                                continue;
-
-                            float right = ToFloat(GetMember(sibling, "x"), 0f) +
-                                ToFloat(GetMember(sibling, "width"), 0f);
-                            if (right > infoMaxRight)
-                                infoMaxRight = right;
-                        }
-                    }
-                }
-
-                object positionGlobal = infoParent == null ? null :
-                    Call(infoParent, "LocalToGlobal",
-                        CreateVector2(infoMaxRight + 18f, ToFloat(GetMember(window, "y"), 0f)));
-                object positionRoot = root == null || positionGlobal == null ? null :
-                    Call(root, "GlobalToLocal", positionGlobal);
-
-                if (positionRoot != null)
-                {
-                    float rootX = VectorComponent(positionRoot, "x", 0f);
-                    float rootY = VectorComponent(positionRoot, "y", 0f);
-                    float rootWidth = ToFloat(GetMember(root, "width"), 1920f);
-                    float rootHeight = ToFloat(GetMember(root, "height"), 1080f);
-
-                    if (rootX + panelWidth > rootWidth - 12f)
-                    {
-                        // If there is no horizontal room, place the panel below
-                        // the character information window instead.
-                        object belowGlobal = infoParent == null ? null :
-                            Call(infoParent, "LocalToGlobal",
-                                CreateVector2(12f, ToFloat(GetMember(infoParent, "height"), 437f) + 14f));
-                        object belowRoot = belowGlobal == null ? null : Call(root, "GlobalToLocal", belowGlobal);
-                        float belowY = VectorComponent(belowRoot, "y", rootHeight - panelHeight - 12f);
-                        if (belowY + panelHeight <= rootHeight - 12f)
-                        {
-                            rootX = VectorComponent(belowRoot, "x", 12f);
-                            rootY = belowY;
-                        }
-                        else
-                        {
-                            rootX = Math.Max(12f, rootWidth - panelWidth - 12f);
-                            rootY = Math.Max(12f, Math.Min(rootY, rootHeight - panelHeight - 12f));
-                            Log("WARNING: Limited screen space for separate personal storage panel; using rightmost available position.");
-                        }
-                    }
-
-                    object globalPosition = Call(root, "LocalToGlobal", CreateVector2(rootX, rootY));
-                    object windowPosition = Call(window, "GlobalToLocal", globalPosition);
-                    SetMember(frame, "x", VectorComponent(windowPosition, "x", infoMaxRight + 18f));
-                    SetMember(frame, "y", VectorComponent(windowPosition, "y", ToFloat(GetMember(window, "y"), 0f)));
-                }
-                else
-                {
-                    float windowX = ToFloat(GetMember(window, "x"), 0f);
-                    SetMember(frame, "x", Math.Max(0f, infoMaxRight + 18f - windowX));
-                    SetMember(frame, "y", 0f);
-                    Log("WARNING: GRoot coordinate conversion unavailable; using local fallback position for personal storage panel.");
-                }
-
+                // Explicit SetSize ensures the generated frame's actual
+                // component and its nine-slice background use the compact
+                // storage-panel dimensions, not the prefab's 432x533 defaults.
+                Call(frame, "SetSize", panelWidth, panelHeight);
                 SetMember(frame, "width", panelWidth);
                 SetMember(frame, "height", panelHeight);
                 SetMember(frame, "visible", true);
 
-                object frameTitle = GetMember(frame, "m_title");
-                if (frameTitle != null)
-                    SetMember(frameTitle, "text", "Personal Storage");
+                object title = GetMember(frame, "m_title");
+                if (title != null)
+                {
+                    SetMember(title, "text", "Personal Storage");
+                    // Drag by the title bar without intercepting cell clicks.
+                    SetMember(title, "draggable", true);
+                }
 
-                // Hide the old one-row header decoration; the new frame is the
-                // complete backing for both the ring slot and personal cells.
-                object oldHeader = FindDirectChildByName(window, "n130");
-                if (oldHeader != null)
-                    SetMember(oldHeader, "visible", false);
-                object oldTitle = FindDirectChildByName(window, "n133");
-                if (oldTitle != null)
-                    SetMember(oldTitle, "visible", false);
-
-                // The old n131 FairyGUI group described the original
-                // one-row decoration. Detach these objects from that group
-                // before placing them in the standalone frame.
-                SetMember(ringButton, "group", null);
-                SetMember(list, "group", null);
-
-                if (!Object.ReferenceEquals(GetMember(ringButton, "parent"), frame))
-                    Call(frame, "AddChild", ringButton);
+                // Keep the Storage Ring equipment slot on its normal equipment
+                // panel; only the personal inventory list moves to this frame.
                 if (!Object.ReferenceEquals(GetMember(list, "parent"), frame))
                     Call(frame, "AddChild", list);
 
-                if (!Object.ReferenceEquals(GetMember(ringButton, "parent"), frame) ||
-                    !Object.ReferenceEquals(GetMember(list, "parent"), frame))
+                if (!Object.ReferenceEquals(GetMember(list, "parent"), frame))
                 {
-                    Log("ERROR: Could not move the Storage Ring button and personal inventory list into the new frame.");
+                    Log("ERROR: Could not move the personal inventory list into its framed panel.");
                     return false;
                 }
 
-                SetMember(ringButton, "x", padding);
-                SetMember(ringButton, "y", 32f);
-                SetMember(ringButton, "visible", true);
                 SetMember(list, "x", padding);
                 SetMember(list, "y", listTop);
 
-                Array frameChildren = Call(frame, "GetChildren") as Array;
-                if (frameChildren != null)
-                {
-                    int i;
-                    for (i = 0; i < frameChildren.Length; i++)
-                    {
-                        object child = frameChildren.GetValue(i);
-                        if (child == null || Object.ReferenceEquals(child, list) ||
-                            Object.ReferenceEquals(child, ringButton))
-                            continue;
-
-                        string name = Convert.ToString(GetMember(child, "name"));
-                        if (!String.IsNullOrEmpty(name) &&
-                            name.IndexOf("close", StringComparison.OrdinalIgnoreCase) >= 0)
-                            SetMember(child, "visible", false);
-                    }
-                }
-
-                Log("Personal Storage panel layout: x=" + FormatUiMember(frame, "x") +
-                    ", y=" + FormatUiMember(frame, "y") +
-                    ", width=" + FormatUiMember(frame, "width") +
-                    ", height=" + FormatUiMember(frame, "height") +
-                    ", ringButtonX=" + FormatUiMember(ringButton, "x") +
-                    ", ringButtonY=" + FormatUiMember(ringButton, "y") +
+                Log("Personal Storage panel layout: adventureMap=True" +
+                    ", parentType=" + outerWindow.GetType().FullName +
+                    ", frameX=" + FormatUiMember(frame, "x") +
+                    ", frameY=" + FormatUiMember(frame, "y") +
+                    ", frameWidth=" + FormatUiMember(frame, "width") +
+                    ", frameHeight=" + FormatUiMember(frame, "height") +
                     ", listX=" + FormatUiMember(list, "x") +
                     ", listY=" + FormatUiMember(list, "y") +
                     ", listHeight=" + FormatUiMember(list, "height") +
-                    ", infoMaxRight=" + infoMaxRight + ".");
+                    ", ringSlotParentIsEquipmentWindow=" +
+                        Object.ReferenceEquals(GetMember(GetMember(currentEquipmentPanel, "bnts") is IDictionary ?
+                            ((IDictionary)GetMember(currentEquipmentPanel, "bnts")).Contains(GetStorageRingSlotKey())
+                                ? ((IDictionary)GetMember(currentEquipmentPanel, "bnts"))[GetStorageRingSlotKey()]
+                                : null : null, "parent"), window) + ".");
                 return true;
             }
             catch (Exception exception)
