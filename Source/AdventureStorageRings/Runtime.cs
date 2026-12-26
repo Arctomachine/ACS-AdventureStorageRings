@@ -893,13 +893,15 @@ namespace AdventureStorageRings
 
         private static void CaptureOriginalBagCellHeaderBackground(object window, object list)
         {
-            if (originalBagCellHeaderBackgroundCaptured || window == null || list == null ||
-                !Object.ReferenceEquals(GetMember(list, "parent"), window))
+            if (originalBagCellHeaderBackgroundCaptured || window == null || list == null)
                 return;
 
             originalBagCellHeaderBackgroundCaptured = true;
-            float listX = ToFloat(GetMember(list, "x"), 311f);
-            float listY = ToFloat(GetMember(list, "y"), -40f);
+            bool listIsChildOfWindow = Object.ReferenceEquals(GetMember(list, "parent"), window);
+            float listX = listIsChildOfWindow
+                ? ToFloat(GetMember(list, "x"), 311f) : 311f;
+            float listY = listIsChildOfWindow
+                ? ToFloat(GetMember(list, "y"), -40f) : -40f;
             float headerLeft = listX - 22f;
             float headerTop = listY - 18f;
             float headerRight = listX + 250f;
@@ -1100,6 +1102,48 @@ namespace AdventureStorageRings
             }
         }
 
+        private static void EnsurePersonalStoragePanelHeader(object frame, float width)
+        {
+            if (frame == null)
+                return;
+
+            Type graphType = FindType("FairyGUI.GGraph");
+            if (graphType == null)
+            {
+                Log("WARNING: FairyGUI GGraph is unavailable; title strip cannot be drawn.");
+                return;
+            }
+
+            object header = FindDirectChildByName(frame, "ASR_PersonalStorageHeader");
+            if (header == null)
+            {
+                header = Activator.CreateInstance(graphType);
+                SetMember(header, "name", "ASR_PersonalStorageHeader");
+                SetMember(header, "touchable", false);
+
+                object lineColor = CreateUnityColor(0.65f, 0.55f, 0.37f, 0.95f);
+                object headerFill = CreateUnityColor(0.24f, 0.18f, 0.10f, 0.98f);
+                object[] drawArguments = new object[] { 1f, lineColor, headerFill, 4f };
+                MethodInfo drawMethod = FindMethod(graphType, "DrawRect", drawArguments);
+                if (drawMethod == null)
+                {
+                    drawArguments = new object[] { 1f, lineColor, headerFill };
+                    drawMethod = FindMethod(graphType, "DrawRect", drawArguments);
+                }
+
+                if (drawMethod != null)
+                    drawMethod.Invoke(header, drawArguments);
+                else
+                    Log("WARNING: Could not find a compatible GGraph.DrawRect overload for the title strip.");
+
+                Call(frame, "AddChild", header);
+                Log("Created backing strip below Personal Storage title; drawRectFound=" +
+                    (drawMethod != null) + ".");
+            }
+
+            Call(header, "SetSize", width, 30f);
+        }
+
         private static object CreatePersonalStoragePanel(object window, float width, float height)
         {
             Type componentType = FindType("FairyGUI.GComponent");
@@ -1137,21 +1181,7 @@ namespace AdventureStorageRings
                 Log("WARNING: Could not find a compatible GGraph.DrawRect overload.");
             Call(frame, "AddChild", background);
 
-            object header = Activator.CreateInstance(graphType);
-            SetMember(header, "name", "ASR_PersonalStorageHeader");
-            SetMember(header, "touchable", false);
-            Call(header, "SetSize", width, 30f);
-            object headerFill = CreateUnityColor(0.24f, 0.18f, 0.10f, 0.98f);
-            object[] headerDrawArguments = new object[] { 1f, lineColor, headerFill, 4f };
-            MethodInfo headerDrawMethod = FindMethod(graphType, "DrawRect", headerDrawArguments);
-            if (headerDrawMethod == null)
-            {
-                headerDrawArguments = new object[] { 1f, lineColor, headerFill };
-                headerDrawMethod = FindMethod(graphType, "DrawRect", headerDrawArguments);
-            }
-            if (headerDrawMethod != null)
-                headerDrawMethod.Invoke(header, headerDrawArguments);
-            Call(frame, "AddChild", header);
+            EnsurePersonalStoragePanelHeader(frame, width);
 
             object title = Activator.CreateInstance(textType);
             SetMember(title, "name", "ASR_PersonalStorageTitle");
@@ -1282,6 +1312,7 @@ namespace AdventureStorageRings
                     object background = FindDirectChildByName(frame, "ASR_PersonalStorageBackground");
                     if (background != null)
                         Call(background, "SetSize", panelWidth, panelHeight);
+                    EnsurePersonalStoragePanelHeader(frame, panelWidth);
                     object title = FindDirectChildByName(frame, "ASR_PersonalStorageTitle");
                     if (title != null)
                         Call(title, "SetSize", panelWidth - 16f, 22f);
