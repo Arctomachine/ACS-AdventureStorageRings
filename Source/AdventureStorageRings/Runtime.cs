@@ -993,10 +993,11 @@ namespace AdventureStorageRings
 
                 string typeName = child.GetType().FullName ?? String.Empty;
                 string childName = Convert.ToString(GetMember(child, "name"));
+                // Only remove the frame created by this mod. Other
+                // UI_WindowFrame components belong to the character screen.
                 bool isOldStorageFrame =
-                    typeName.IndexOf("UI_WindowFrame", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    (childName == PersonalStorageFrameName &&
-                     typeName != "FairyGUI.GComponent");
+                    childName == PersonalStorageFrameName &&
+                    typeName != "FairyGUI.GComponent";
                 if (!isOldStorageFrame)
                     continue;
 
