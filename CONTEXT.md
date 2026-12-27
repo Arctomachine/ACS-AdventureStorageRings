@@ -181,6 +181,17 @@ Still open:
 - Panel refresh must not force its visibility back to true. The child panel should inherit the equipment page's visibility, and manual open/close state is controlled by right-clicking the equipped Storage Ring.
 - Current UI regression investigation: diagnostics log `UI_WindowEquip` visibility, its parent and sibling page visibility, and watch FairyGUI `GObject.set_visible(bool)` changes. If switching to another character page leaves the panel visible, compare these entries to identify the actual page/controller that changes. This behavior is not yet runtime-verified.
 
+
+### Inventory UI performance regression mitigation — 27 Dec 2026
+
+- `Panel_Equpt.UpdateDate` still receives a Harmony prefix/postfix, but the prefix now compares panel/NPC/list/ring/map references, ring tier, adventure state, required display-cell count, list parent and slot-9 button validity before running layout work. If the state is unchanged, it returns immediately; vanilla remains responsible for refreshing item contents.
+- Full list creation, button registration, FairyGUI bounds calculation, frame setup, and verbose layout diagnostics run only after a real UI/capacity state change. The equipped ring key is cached.
+- The postfix no longer redraws the panel GGraphs on each update. It only restores the cached original inventory header references if vanilla makes them visible again.
+- Existing panel background and title strip are redrawn only when their dimensions change.
+- Removed the global Harmony postfix on `FairyGUI.GObject.set_visible(bool)`. That hook ran for every FairyGUI visibility change across the game and performed equipment-page checks; it was diagnostic only and is not retained.
+- Ring equip/unequip's explicit UI refresh invalidates the setup cache, ensuring the new capacity is applied once. Ordinary item pickups with unchanged capacity should use the fast path.
+- These changes target the reported stalls on character-window open/tab switch and on item pickup with the inventory open. They are code-level mitigations and still need in-game timing verification.
+
 ## 9. Agent workflow rules
 
 - Read this file before repository exploration or code changes.
