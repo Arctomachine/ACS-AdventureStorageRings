@@ -710,23 +710,11 @@ namespace AdventureStorageRings
                 float itemWidth = ToFloat(GetMember(firstChild, "width"), 50f);
                 float itemHeight = ToFloat(GetMember(firstChild, "height"), 66f);
 
-                // Do not let FairyGUI stretch each equipment slot to fill an
-                // expanded viewport. Keep the native 50x66 button footprint.
-                itemWidth = 50f;
-                itemHeight = 66f;
+                // Preserve the actual prefab cell size. Explicitly resizing
+                // each UI_Bnt_EquipItem to an assumed 50x66 doubled the smaller
+                // configured slot artwork in the current ACS UI.
                 SetMember(list, "autoResizeItem", false);
                 SetMember(list, "_autoResizeItem", false);
-                int nativeCellIndex;
-                for (nativeCellIndex = 0; nativeCellIndex < children.Length; nativeCellIndex++)
-                {
-                    object cell = children.GetValue(nativeCellIndex);
-                    if (cell == null)
-                        continue;
-
-                    SetMember(cell, "scaleX", 1f);
-                    SetMember(cell, "scaleY", 1f);
-                    Call(cell, "SetSize", itemWidth, itemHeight);
-                }
 
                 float listWidth = ToFloat(GetMember(list, "width"), 322f);
                 float columnGap = ToFloat(GetMember(list, "columnGap"), 2f);
@@ -915,17 +903,20 @@ namespace AdventureStorageRings
 
         private static void CaptureOriginalBagCellHeaderBackground(object window, object list)
         {
-            if (originalBagCellHeaderBackgroundCaptured || window == null || list == null)
+            if (window == null || list == null)
                 return;
 
-            originalBagCellHeaderBackgroundCaptured = true;
-            // ACS 1.268's original inventory header is the single GImage
-            // sibling at x=307,y=-40,w=169,h=39 (n130 in the prefab).
-            // Do not hide neighbouring character-window artwork.
+            // The prefab's inventory strip is n130 at x=307,y=-40,w=169,h=39.
+            // Re-scan each UpdateDate: ACS can make its children visible again
+            // when the character window is refreshed.
             Array siblings = Call(window, "GetChildren") as Array;
             if (siblings == null)
+            {
+                Log("Inventory header scan: UI_WindowEquip.GetChildren returned null.");
                 return;
+            }
 
+            bool foundHeaderImage = false;
             int i;
             for (i = 0; i < siblings.Length; i++)
             {
@@ -934,29 +925,62 @@ namespace AdventureStorageRings
                     continue;
 
                 string typeName = sibling.GetType().FullName ?? String.Empty;
-                if (typeName.IndexOf("GImage", StringComparison.OrdinalIgnoreCase) < 0)
-                    continue;
-
                 float x = ToFloat(GetMember(sibling, "x"), 0f);
                 float y = ToFloat(GetMember(sibling, "y"), 0f);
                 float width = ToFloat(GetMember(sibling, "width"), 0f);
                 float height = ToFloat(GetMember(sibling, "height"), 0f);
-                bool isInventoryHeader = Math.Abs(x - 307f) <= 6f &&
-                    Math.Abs(y + 40f) <= 6f &&
-                    Math.Abs(width - 169f) <= 12f &&
-                    Math.Abs(height - 39f) <= 8f;
 
-                if (!isInventoryHeader)
+                bool isImage = typeName.IndexOf("GImage", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool isTitle = typeName.IndexOf("GTextField", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    typeName.IndexOf("GTextInput", StringComparison.OrdinalIgnoreCase) >= 0;
+
+                bool isInventoryHeaderImage = isImage &&
+                    Math.Abs(x - 307f) <= 8f &&
+                    Math.Abs(y + 40f) <= 8f &&
+                    Math.Abs(width - 169f) <= 16f &&
+                    Math.Abs(height - 39f) <= 10f;
+
+                // The old title is a separate text object laid over n130.
+                // Keep this test tightly within that one header strip.
+                bool isInventoryHeaderTitle = isTitle &&
+                    x >= 295f && x <= 335f &&
+                    y >= -52f && y <= -20f &&
+                    width >= 45f && width <= 190f &&
+                    height >= 12f && height <= 42f;
+
+                if (!isInventoryHeaderImage && !isInventoryHeaderTitle)
                     continue;
 
-                bool wasVisible = Convert.ToBoolean(GetMember(sibling, "visible"));
-                originalBagCellHeaderDecorations.Add(sibling);
-                originalBagCellHeaderDecorationVisibility.Add(wasVisible);
-                SetMember(sibling, "visible", false);
+                bool alreadyTracked = false;
+                int tracked;
+                for (tracked = 0; tracked < originalBagCellHeaderDecorations.Count; tracked++)
+                {
+                    if (Object.ReferenceEquals(originalBagCellHeaderDecorations[tracked], sibling))
+                    {
+                        alreadyTracked = true;
+                        break;
+                    }
+                }
 
-                Log("Hid only the original inventory header image n130; x=" + x +
-                    ", y=" + y + ", width=" + width + ", height=" + height + ".");
+                if (!alreadyTracked)
+                {
+                    originalBagCellHeaderDecorations.Add(sibling);
+                    originalBagCellHeaderDecorationVisibility.Add(
+                        Convert.ToBoolean(GetMember(sibling, "visible")));
+                }
+
+                SetMember(sibling, "visible", false);
+                if (isInventoryHeaderImage)
+                    foundHeaderImage = true;
+
+                Log("Hidden original inventory header element: name=" +
+                    FormatUiMember(sibling, "name") + ", type=" + typeName +
+                    ", x=" + x + ", y=" + y + ", width=" + width +
+                    ", height=" + height + ".");
             }
+
+            if (!foundHeaderImage)
+                Log("WARNING: Original inventory header image n130 was not found among UI_WindowEquip children.");
         }
 
         private static void SetOriginalBagCellHeaderBackgroundVisible(bool visible)
@@ -1119,20 +1143,8 @@ namespace AdventureStorageRings
             SetMember(list, "scaleX", 1f);
             SetMember(list, "scaleY", 1f);
 
-            Array children = Call(list, "GetChildren") as Array;
-            if (children != null)
-            {
-                int i;
-                for (i = 0; i < children.Length; i++)
-                {
-                    object child = children.GetValue(i);
-                    if (child == null)
-                        continue;
-
-                    SetMember(child, "scaleX", 1f);
-                    SetMember(child, "scaleY", 1f);
-                }
-            }
+            // Do not overwrite individual prefab cell scales or sizes.
+            // Only the list itself may have been scaled by previous builds.
 
             CaptureOriginalBagCellHeaderBackground(window, list);
             SetOriginalBagCellHeaderBackgroundVisible(false);
@@ -1198,6 +1210,25 @@ namespace AdventureStorageRings
             }
         }
 
+        private static MethodInfo DrawPersonalStorageRect(
+            object graph, float width, float height, object lineColor, object fillColor)
+        {
+            if (graph == null)
+                return null;
+
+            object[] arguments = new object[] { width, height, 1, lineColor, fillColor };
+            MethodInfo method = FindMethod(graph.GetType(), "DrawRect", arguments);
+            if (method == null)
+            {
+                Log("WARNING: GGraph.DrawRect(float,float,int,Color,Color) was not found.");
+                return null;
+            }
+
+            method.Invoke(graph, arguments);
+            Call(graph, "SetSize", width, height);
+            return method;
+        }
+
         private static void EnsurePersonalStoragePanelHeader(object frame, float width)
         {
             if (frame == null)
@@ -1219,25 +1250,18 @@ namespace AdventureStorageRings
 
                 object lineColor = CreateUnityColor(0.65f, 0.55f, 0.37f, 0.95f);
                 object headerFill = CreateUnityColor(0.24f, 0.18f, 0.10f, 0.98f);
-                object[] drawArguments = new object[] { 1f, lineColor, headerFill, 4f };
-                MethodInfo drawMethod = FindMethod(graphType, "DrawRect", drawArguments);
-                if (drawMethod == null)
-                {
-                    drawArguments = new object[] { 1f, lineColor, headerFill };
-                    drawMethod = FindMethod(graphType, "DrawRect", drawArguments);
-                }
-
-                if (drawMethod != null)
-                    drawMethod.Invoke(header, drawArguments);
-                else
-                    Log("WARNING: Could not find a compatible GGraph.DrawRect overload for the title strip.");
+                MethodInfo drawMethod = DrawPersonalStorageRect(
+                    header, width, 30f, lineColor, headerFill);
 
                 Call(frame, "AddChild", header);
                 Log("Created backing strip below Personal Storage title; drawRectFound=" +
                     (drawMethod != null) + ".");
             }
 
-            Call(header, "SetSize", width, 30f);
+            object lineColorForRepair = CreateUnityColor(0.65f, 0.55f, 0.37f, 0.95f);
+            object headerFillForRepair = CreateUnityColor(0.24f, 0.18f, 0.10f, 0.98f);
+            DrawPersonalStorageRect(header, width, 30f,
+                lineColorForRepair, headerFillForRepair);
         }
 
         private static object CreatePersonalStoragePanel(object window, float width, float height)
@@ -1264,17 +1288,8 @@ namespace AdventureStorageRings
 
             object lineColor = CreateUnityColor(0.65f, 0.55f, 0.37f, 0.95f);
             object fillColor = CreateUnityColor(0.12f, 0.095f, 0.065f, 0.94f);
-            object[] drawArguments = new object[] { 1f, lineColor, fillColor, 4f };
-            MethodInfo drawMethod = FindMethod(graphType, "DrawRect", drawArguments);
-            if (drawMethod == null)
-            {
-                drawArguments = new object[] { 1f, lineColor, fillColor };
-                drawMethod = FindMethod(graphType, "DrawRect", drawArguments);
-            }
-            if (drawMethod != null)
-                drawMethod.Invoke(background, drawArguments);
-            else
-                Log("WARNING: Could not find a compatible GGraph.DrawRect overload.");
+            MethodInfo drawMethod = DrawPersonalStorageRect(
+                background, width, height, lineColor, fillColor);
             Call(frame, "AddChild", background);
 
             EnsurePersonalStoragePanelHeader(frame, width);
@@ -1408,7 +1423,12 @@ namespace AdventureStorageRings
                     Call(frame, "SetSize", panelWidth, panelHeight);
                     object background = FindDirectChildByName(frame, "ASR_PersonalStorageBackground");
                     if (background != null)
-                        Call(background, "SetSize", panelWidth, panelHeight);
+                    {
+                        object repairLineColor = CreateUnityColor(0.65f, 0.55f, 0.37f, 0.95f);
+                        object repairFillColor = CreateUnityColor(0.12f, 0.095f, 0.065f, 0.94f);
+                        DrawPersonalStorageRect(background, panelWidth, panelHeight,
+                            repairLineColor, repairFillColor);
+                    }
                     EnsurePersonalStoragePanelHeader(frame, panelWidth);
                     object title = FindDirectChildByName(frame, "ASR_PersonalStorageTitle");
                     if (title != null)
