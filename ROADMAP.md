@@ -171,6 +171,8 @@ This is the approved implementation plan and live checklist. Work through the it
 - [x] Add an explicit panel background and title strip; place the panel centered above the character page with its bottom edge above the page.
 - [x] Restrict panel dragging to the header using a header drag callback; background and item list do not initiate panel dragging.
 - [ ] Verify in-game that the old inventory title/background disappear without affecting the character screen background.
+- [ ] Verify the panel's new 60%-of-width rightward initial offset and header close/reopen behavior.
+- [ ] Identify the adventure character panel's bottom six-slot inventory from the new FairyGUI hierarchy-scan log; confirm it is character-owned and not the shared 15-slot adventure bag before replacing it with the fixed, non-dismissible storage panel.
 - [ ] Verify added cell size matches the six native prefab cells at all ring tiers.
 - [ ] Verify the panel opens above the main character page, with its bottom edge clear of the page.
 - [ ] Verify header dragging moves the whole panel and clicks/scrolling on the background/list do not drag it.
