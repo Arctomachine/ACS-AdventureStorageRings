@@ -1013,6 +1013,46 @@ namespace AdventureStorageRings
                 Log("Removed legacy native storage frame(s) by component type; count=" + removed + ".");
         }
 
+        private static string DescribeEquipmentPageState(object target)
+        {
+            if (target == null)
+                return "<null>";
+
+            return target.GetType().FullName +
+                "{name=" + FormatUiMember(target, "name") +
+                ", visible=" + FormatUiMember(target, "visible") +
+                ", visibleInHierarchy=" + FormatUiMember(target, "visibleInHierarchy") +
+                ", x=" + FormatUiMember(target, "x") +
+                ", y=" + FormatUiMember(target, "y") +
+                ", width=" + FormatUiMember(target, "width") +
+                ", height=" + FormatUiMember(target, "height") + "}";
+        }
+
+        private static void LogEquipmentPageHierarchy(object window)
+        {
+            if (window == null)
+                return;
+
+            object parent = GetMember(window, "parent");
+            Log("Equipment page hierarchy: page=" + DescribeEquipmentPageState(window) +
+                ", parent=" + DescribeEquipmentPageState(parent) + ".");
+
+            Array siblings = Call(parent, "GetChildren") as Array;
+            if (siblings == null)
+                return;
+
+            int i;
+            for (i = 0; i < siblings.Length; i++)
+            {
+                object sibling = siblings.GetValue(i);
+                if (sibling == null)
+                    continue;
+
+                Log("Equipment page sibling: " + DescribeEquipmentPageState(sibling) +
+                    ", isEquipmentPage=" + Object.ReferenceEquals(sibling, window) + ".");
+            }
+        }
+
         private static void NormalizePersonalStoragePanelHost(object window, object list)
         {
             if (window == null || list == null)
@@ -1237,6 +1277,7 @@ namespace AdventureStorageRings
                 }
 
                 object frame = FindDirectChildByName(window, PersonalStorageFrameName);
+                LogEquipmentPageHierarchy(window);
                 bool adventureMap = IsAdventureMapActive(npc);
                 int occupiedCells = GetHighestOccupiedBagCellCount(npc);
                 bool showPanel = adventureMap || occupiedCells > VanillaCharacterBagCells;
@@ -1343,9 +1384,15 @@ namespace AdventureStorageRings
                     SetMember(frame, "y", equipmentPageY - windowY);
                 }
                 SetMember(frame, "draggable", true);
-                SetMember(frame, "visible",
-                    !(personalStoragePanelManuallyHidden &&
-                      personalStoragePanelManuallyHiddenNpcId == npcId));
+                // Only initialize visibility when creating the frame. Later
+                // inventory refreshes must not reopen it or override the
+                // equipment tab's own visibility state.
+                if (createdFrame)
+                {
+                    SetMember(frame, "visible",
+                        !(personalStoragePanelManuallyHidden &&
+                          personalStoragePanelManuallyHiddenNpcId == npcId));
+                }
 
                 // Keep slots at their native dimensions and spacing. The
                 // previous frame-scale compensation doubled every row.
