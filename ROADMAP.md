@@ -164,8 +164,11 @@ This is the approved implementation plan and live checklist. Work through the it
 - [ ] Verify capacity reduction never hides, overwrites or deletes existing items.
 - [ ] Verify characters without rings remain at 6 cells.
 - [ ] Verify different ring tiers produce independent cell counts on different characters.
+- [x] Add a cached fast path to `Panel_Equpt.UpdateDate` so unchanged inventory UI state skips the full setup/layout work.
+- [x] Remove the global FairyGUI visibility diagnostic hook and avoid redrawing panel GGraphs during ordinary refreshes.
+- [ ] Measure character-window open/tab-switch time and item-pick responsiveness with the equipped Storage Ring UI open.
 
-**Deliverable:** each character's inventory follows only their own equipped ring and preserves occupied overflow cells.
+**Deliverable:** each character's inventory follows only their own equipped ring and preserves occupied overflow cells, without doing repeated layout work on ordinary item updates.
 
 ---
 
