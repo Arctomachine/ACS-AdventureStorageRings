@@ -18,6 +18,7 @@ namespace AdventureStorageRings
         internal const int MaxTier = 12;
 
         private static bool convertingStorageRingArtifact;
+        private static object cachedStorageRingSlotKey;
         private static object currentEquipmentPanel;
         private static bool bagCellSiblingDiagnosticsLogged;
         private static object currentCharacterBagCellList;
@@ -249,11 +250,15 @@ namespace AdventureStorageRings
 
         internal static object GetStorageRingSlotKey()
         {
+            if (cachedStorageRingSlotKey != null)
+                return cachedStorageRingSlotKey;
+
             Type slotType = FindType("XiaWorld.g_emEquipType");
             if (slotType == null || !slotType.IsEnum)
                 return null;
 
-            return Enum.ToObject(slotType, StorageRingSlot);
+            cachedStorageRingSlotKey = Enum.ToObject(slotType, StorageRingSlot);
+            return cachedStorageRingSlotKey;
         }
 
         internal static object GetEquippedRing(object npc)
@@ -1044,7 +1049,7 @@ namespace AdventureStorageRings
             if (!originalBagCellHeaderBackgroundCaptured)
                 CaptureOriginalBagCellHeaderBackground(window, list);
 
-            SetOriginalBagCellHeaderBackgroundVisible(false);
+            SetOriginalBagCellHeaderBackgroundVisible(lastPreparedUiAdventureMap);
         }
 
         private static void SetOriginalBagCellHeaderBackgroundVisible(bool visible)
@@ -1718,6 +1723,7 @@ namespace AdventureStorageRings
 
             try
             {
+                InvalidateCharacterBagCellUiCache();
                 Call(panel, "UpdateDate");
             }
             catch (Exception exception)
