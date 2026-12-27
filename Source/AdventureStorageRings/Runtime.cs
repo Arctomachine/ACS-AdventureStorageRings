@@ -1416,12 +1416,12 @@ namespace AdventureStorageRings
 
                 object lineColor = CreateUnityColor(0.65f, 0.55f, 0.37f, 0.95f);
                 object headerFill = CreateUnityColor(0.24f, 0.18f, 0.10f, 0.98f);
-                MethodInfo drawMethod = DrawPersonalStorageRect(
+                MethodInfo createdHeaderDrawMethod = DrawPersonalStorageRect(
                     header, width, 30f, lineColor, headerFill);
 
                 Call(frame, "AddChild", header);
                 Log("Created backing strip below Personal Storage title; drawRectFound=" +
-                    (drawMethod != null) + ".");
+                    (createdHeaderDrawMethod != null) + ".");
             }
 
             SetMember(header, "x", 0f);
@@ -1431,7 +1431,7 @@ namespace AdventureStorageRings
             AttachPersonalStorageHeaderDragHandler(header);
             object lineColorForRepair = CreateUnityColor(0.65f, 0.55f, 0.37f, 0.98f);
             object headerFillForRepair = CreateUnityColor(0.24f, 0.18f, 0.10f, 0.99f);
-            MethodInfo drawMethod = DrawPersonalStorageRect(header, width, 30f,
+            MethodInfo repairedHeaderDrawMethod = DrawPersonalStorageRect(header, width, 30f,
                 lineColorForRepair, headerFillForRepair);
             Call(frame, "SetChildIndex", header, 1);
         }
