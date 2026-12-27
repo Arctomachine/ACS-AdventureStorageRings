@@ -1507,6 +1507,16 @@ namespace AdventureStorageRings
 
                 if (!createdFrame)
                 {
+                    float oldFrameWidth = ToFloat(GetMember(frame, "width"), 0f);
+                    float oldFrameHeight = ToFloat(GetMember(frame, "height"), 0f);
+                    bool frameSizeChanged = Math.Abs(oldFrameWidth - panelWidth) > 0.5f ||
+                        Math.Abs(oldFrameHeight - panelHeight) > 0.5f;
+                    if (frameSizeChanged)
+                        Call(frame, "SetSize", panelWidth, panelHeight);
+
+                    EnsurePersonalStoragePanelBackground(frame, panelWidth, panelHeight);
+                    EnsurePersonalStoragePanelHeader(frame, panelWidth);
+
                     object titleRepair = FindDirectChildByName(frame, "ASR_PersonalStorageTitle");
                     if (titleRepair != null)
                     {
@@ -1516,18 +1526,6 @@ namespace AdventureStorageRings
                         Call(titleRepair, "SetSize", panelWidth - 16f, 22f);
                         Call(frame, "SetChildIndex", titleRepair, 2);
                     }
-                }
-                else
-                {
-                    float oldFrameWidth = ToFloat(GetMember(frame, "width"), 0f);
-                    float oldFrameHeight = ToFloat(GetMember(frame, "height"), 0f);
-                    bool frameSizeChanged = Math.Abs(oldFrameWidth - panelWidth) > 0.5f ||
-                        Math.Abs(oldFrameHeight - panelHeight) > 0.5f;
-                    if (frameSizeChanged)
-                        Call(frame, "SetSize", panelWidth, panelHeight);
-
-                    EnsurePersonalStoragePanelBackground(frame, panelWidth, panelHeight);
-
                 }
 
                 // Set the initial position once. The frame is a child of the
