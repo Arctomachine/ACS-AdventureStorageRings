@@ -204,3 +204,12 @@ Still open:
 - Never modify installed ACS files.
 - Test on a copied save.
 - After every material change, update this file and the checklist in ROADMAP.md.
+
+
+### Personal storage panel close control and adventure UI discovery — 27 Dec 2026
+
+- The personal storage panel's initial horizontal position now adds a rightward offset equal to 60% of its own width after the existing right-edge alignment. This is intentionally a substantial overlap/extension to the right; the panel's initial vertical position is unchanged.
+- The header now creates a compact `X` close control at its upper-right corner. Its click handler hides the panel and stores the manual-hidden state for the currently selected NPC; right-clicking the Storage Ring remains the way to reopen it. The panel remains draggable only from the header outside the close button.
+- `Panel_Equpt.UpdateDate` now performs a one-time-per-NPC/map FairyGUI hierarchy scan on adventure maps, logging candidate `GList` controls and children of equipment-item type. This is discovery instrumentation only; it does not change or resize the shared adventure bag or any unverified UI list.
+- The bottom six-slot inventory on the adventure character panel is not yet identified in source. The existing six-cell `UI_WindowEquip.m_bagcell` belongs to the equipment page and is already the personal inventory list. Do not assume the separate bottom UI is `RPGMapMgr.bags` or modify the shared 15-slot bag. Use the new hierarchy-scan log to identify the exact bottom-list owner and data source before implementing a second panel there.
+- The proportional shift, close button rendering/click event, and hierarchy scan are source changes only; compile and in-game verification are still pending.
