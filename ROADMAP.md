@@ -166,6 +166,14 @@ This is the approved implementation plan and live checklist. Work through the it
 - [ ] Verify different ring tiers produce independent cell counts on different characters.
 - [x] Add a cached fast path to `Panel_Equpt.UpdateDate` so unchanged inventory UI state skips the full setup/layout work.
 - [x] Remove the global FairyGUI visibility diagnostic hook and avoid redrawing panel GGraphs during ordinary refreshes.
+- [x] Preserve the native inventory-list transform and copy the first vanilla cell's dimensions/scale to added pooled cells.
+- [x] Restrict old inventory-header cleanup to descendants of `UI_WindowEquip`, excluding the list and mod-owned panel.
+- [x] Add an explicit panel background and title strip; place the panel centered above the character page with its bottom edge above the page.
+- [x] Restrict panel dragging to the header using a header drag callback; background and item list do not initiate panel dragging.
+- [ ] Verify in-game that the old inventory title/background disappear without affecting the character screen background.
+- [ ] Verify added cell size matches the six native prefab cells at all ring tiers.
+- [ ] Verify the panel opens above the main character page, with its bottom edge clear of the page.
+- [ ] Verify header dragging moves the whole panel and clicks/scrolling on the background/list do not drag it.
 - [ ] Measure character-window open/tab-switch time and item-pick responsiveness with the equipped Storage Ring UI open.
 
 **Deliverable:** each character's inventory follows only their own equipped ring and preserves occupied overflow cells, without doing repeated layout work on ordinary item updates.
