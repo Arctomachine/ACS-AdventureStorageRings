@@ -304,6 +304,18 @@ namespace AdventureStorageRings.Patches
             }
         }
 
+        private static void Postfix(object __instance)
+        {
+            try
+            {
+                Runtime.FinalizeCharacterBagCellUi(__instance);
+            }
+            catch (Exception exception)
+            {
+                Runtime.Log("Could not finalize expanded character inventory UI: " + exception);
+            }
+        }
+
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {
             return CharacterBagCellTranspiler.ReplaceCellEnd(
