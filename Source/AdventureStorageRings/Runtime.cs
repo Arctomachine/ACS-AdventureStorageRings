@@ -1135,25 +1135,114 @@ namespace AdventureStorageRings
             }
         }
 
+        private static object FindDescendantByName(
+            object parent, string name, int depth, ArrayList visited)
+        {
+            if (parent == null || depth > 12 || visited == null || visited.Count >= 1800)
+                return null;
+
+            for (int i = 0; i < visited.Count; i++)
+            {
+                if (Object.ReferenceEquals(visited[i], parent))
+                    return null;
+            }
+            visited.Add(parent);
+
+            Array children = Call(parent, "GetChildren") as Array;
+            if (children == null)
+                return null;
+
+            for (int i = 0; i < children.Length; i++)
+            {
+                object child = children.GetValue(i);
+                if (child == null)
+                    continue;
+
+                if (Convert.ToString(GetMember(child, "name")) == name)
+                    return child;
+            }
+
+            for (int i = 0; i < children.Length; i++)
+            {
+                object child = children.GetValue(i);
+                if (child == null)
+                    continue;
+
+                object found = FindDescendantByName(child, name, depth + 1, visited);
+                if (found != null)
+                    return found;
+            }
+
+            return null;
+        }
+
+        private static object FindNamedUiObject(object root, string name)
+        {
+            object found = FindDirectChildByName(root, name);
+            if (found != null)
+                return found;
+
+            return FindDescendantByName(root, name, 0, new ArrayList());
+        }
+
         private static object FindAdventureCharacterBagList(out object thingInfo)
         {
             thingInfo = null;
             Type rootType = FindType("FairyGUI.GRoot");
             object root = GetStaticMember(rootType, "inst");
             if (root == null)
+            {
+                Log("Adventure inventory lookup: FairyGUI.GRoot.inst is null; rootType=" +
+                    (rootType == null ? "<null>" : rootType.FullName) + ".");
                 return null;
+            }
 
-            object gameWindow = FindDirectChildByName(root, "Wnd_GameMain");
-            object gameUi = FindDirectChildByName(gameWindow, "UI_WindowGameMain");
-            object mainList = FindDirectChildByName(gameUi, "MainList");
-            thingInfo = FindDirectChildByName(mainList, "thinginfo");
+            object gameWindow = FindNamedUiObject(root, "Wnd_GameMain");
+            if (gameWindow == null)
+            {
+                Log("Adventure inventory lookup: Wnd_GameMain not found below GRoot.");
+                return null;
+            }
+
+            object gameUi = FindNamedUiObject(gameWindow, "UI_WindowGameMain");
+            if (gameUi == null)
+            {
+                Log("Adventure inventory lookup: UI_WindowGameMain not found below Wnd_GameMain; path=" +
+                    GetUiParentPath(gameWindow) + ".");
+                return null;
+            }
+
+            object mainList = FindNamedUiObject(gameUi, "MainList");
+            if (mainList == null)
+            {
+                Log("Adventure inventory lookup: MainList not found below UI_WindowGameMain; path=" +
+                    GetUiParentPath(gameUi) + ".");
+                return null;
+            }
+
+            thingInfo = FindNamedUiObject(mainList, "thinginfo");
             if (thingInfo == null)
+            {
+                Log("Adventure inventory lookup: thinginfo not found below MainList; path=" +
+                    GetUiParentPath(mainList) + ".");
                 return null;
+            }
 
-            object list = FindDirectChildByName(thingInfo, "bagcell");
+            object list = FindNamedUiObject(thingInfo, "bagcell");
             Type listType = FindType("FairyGUI.GList");
-            if (list == null || listType == null || !listType.IsInstanceOfType(list))
+            if (list == null)
+            {
+                Log("Adventure inventory lookup: bagcell not found below thinginfo; path=" +
+                    GetUiParentPath(thingInfo) + ".");
                 return null;
+            }
+
+            if (listType == null || !listType.IsInstanceOfType(list))
+            {
+                Log("Adventure inventory lookup: bagcell found but is not FairyGUI.GList; type=" +
+                    list.GetType().FullName + ".");
+                return null;
+            }
 
             return list;
         }
