@@ -38,6 +38,9 @@ namespace AdventureStorageRings
         private static float originalBagCellListScaleY = 1f;
         private static bool originalBagCellListScaleCaptured;
         private static object personalStorageHeaderDragBound;
+        private static object personalStorageCloseButtonClickBound;
+        private static int lastAdventureUiScanNpcId = -1;
+        private static object lastAdventureUiScanMap;
         private static object lastPreparedUiPanel;
         private static object lastPreparedUiNpc;
         private static object lastPreparedUiList;
@@ -53,6 +56,7 @@ namespace AdventureStorageRings
         private const int InventoryRowGap = -12;
         private const float PersonalStorageListTop = 30f;
         private const float PersonalStoragePadding = 4f;
+        private const float PersonalStorageHorizontalShiftFraction = 0.6f;
         private const string PersonalStorageFrameName = "ASR_PersonalStoragePanel";
         private const string PersonalStorageToggleName = "ASR_PersonalStorageToggle";
 
@@ -1106,6 +1110,130 @@ namespace AdventureStorageRings
             // and restored on the home/sect map. The previous condition was
             // inverted, so UpdateDate's postfix re-showed the old title/image.
             SetOriginalBagCellHeaderBackgroundVisible(!lastPreparedUiAdventureMap);
+            if (lastPreparedUiAdventureMap)
+                ScanAdventureCharacterInventoryUi(GetMember(panel, "npc"), GetMember(GetMember(panel, "npc"), "map"));
+        }
+
+        private static void ScanAdventureCharacterInventoryUi(object npc, object npcMap)
+        {
+            int npcId = ToInt(GetMember(npc, "ID"), -1);
+            if (npcId == lastAdventureUiScanNpcId && Object.ReferenceEquals(npcMap, lastAdventureUiScanMap))
+                return;
+
+            lastAdventureUiScanNpcId = npcId;
+            lastAdventureUiScanMap = npcMap;
+
+            try
+            {
+                Type rootType = FindType("FairyGUI.GRoot");
+                object root = GetStaticMember(rootType, "inst");
+                if (root == null)
+                {
+                    Log("Adventure character inventory UI scan could not resolve FairyGUI.GRoot.inst; npcId=" + npcId + ".");
+                    return;
+                }
+
+                ArrayList visited = new ArrayList();
+                int[] stats = new int[] { 0, 0 };
+                ScanAdventureCharacterInventoryUiNode(root, 0, visited, stats);
+                Log("Adventure character inventory UI scan finished; npcId=" + npcId +
+                    ", visitedComponents=" + stats[0] +
+                    ", candidateListsOrEquipContainers=" + stats[1] + ".");
+            }
+            catch (Exception exception)
+            {
+                Log("Adventure character inventory UI scan failed: " + exception);
+            }
+        }
+
+        private static void ScanAdventureCharacterInventoryUiNode(
+            object parent, int depth, ArrayList visited, int[] stats)
+        {
+            if (parent == null || depth > 12 || visited.Count >= 1500)
+                return;
+
+            int i;
+            for (i = 0; i < visited.Count; i++)
+            {
+                if (Object.ReferenceEquals(visited[i], parent))
+                    return;
+            }
+            visited.Add(parent);
+            stats[0]++;
+
+            Array children = Call(parent, "GetChildren") as Array;
+            if (children == null)
+                return;
+
+            string typeName = parent.GetType().FullName ?? String.Empty;
+            bool isList = typeName == "FairyGUI.GList";
+            bool hasEquipItemChildren = false;
+            for (i = 0; i < children.Length; i++)
+            {
+                object child = children.GetValue(i);
+                if (child != null &&
+                    (child.GetType().FullName == "XiaWorld.UI.InGame.UI_Bnt_EquipItem" ||
+                     child.GetType().Name.IndexOf("EquipItem", StringComparison.OrdinalIgnoreCase) >= 0))
+                {
+                    hasEquipItemChildren = true;
+                    break;
+                }
+            }
+
+            if (isList || hasEquipItemChildren)
+            {
+                stats[1]++;
+                Log("Adventure UI inventory candidate: type=" + typeName +
+                    ", name=" + FormatUiMember(parent, "name") +
+                    ", resourceURL=" + FormatUiMember(parent, "resourceURL") +
+                    ", path=" + GetUiParentPath(parent) +
+                    ", childCount=" + children.Length +
+                    ", numItems=" + FormatUiMember(parent, "numItems") +
+                    ", x=" + FormatUiMember(parent, "x") +
+                    ", y=" + FormatUiMember(parent, "y") +
+                    ", width=" + FormatUiMember(parent, "width") +
+                    ", height=" + FormatUiMember(parent, "height") +
+                    ", visible=" + FormatUiMember(parent, "visible") +
+                    ", visibleInHierarchy=" + FormatUiMember(parent, "visibleInHierarchy") + ".");
+
+                int itemCount = Math.Min(children.Length, 8);
+                for (i = 0; i < itemCount; i++)
+                {
+                    object child = children.GetValue(i);
+                    if (child == null)
+                        continue;
+
+                    Log("Adventure UI inventory candidate child: index=" + i +
+                        ", type=" + child.GetType().FullName +
+                        ", name=" + FormatUiMember(child, "name") +
+                        ", data=" + FormatUiMember(child, "data") +
+                        ", x=" + FormatUiMember(child, "x") +
+                        ", y=" + FormatUiMember(child, "y") +
+                        ", visible=" + FormatUiMember(child, "visible") + ".");
+                }
+            }
+
+            if (isList)
+                return;
+
+            for (i = 0; i < children.Length; i++)
+                ScanAdventureCharacterInventoryUiNode(children.GetValue(i), depth + 1, visited, stats);
+        }
+
+        private static string GetUiParentPath(object target)
+        {
+            string path = String.Empty;
+            int depth = 0;
+            while (target != null && depth < 8)
+            {
+                string name = Convert.ToString(GetMember(target, "name"));
+                if (String.IsNullOrEmpty(name))
+                    name = target.GetType().Name;
+                path = path.Length == 0 ? name : name + "/" + path;
+                target = GetMember(target, "parent");
+                depth++;
+            }
+            return path;
         }
 
         private static void SetOriginalBagCellHeaderBackgroundVisible(bool visible)
@@ -1434,6 +1562,135 @@ namespace AdventureStorageRings
             MethodInfo repairedHeaderDrawMethod = DrawPersonalStorageRect(header, width, 30f,
                 lineColorForRepair, headerFillForRepair);
             Call(frame, "SetChildIndex", header, 1);
+            EnsurePersonalStoragePanelCloseButton(frame, width);
+        }
+
+        private static void OnPersonalStorageCloseClick(object context)
+        {
+            try
+            {
+                object button = GetMember(context, "sender");
+                object frame = GetMember(button, "parent");
+                if (frame == null)
+                    return;
+
+                object npc = GetMember(currentEquipmentPanel, "npc");
+                int npcId = ToInt(GetMember(npc, "ID"), -1);
+                personalStoragePanelManuallyHidden = true;
+                personalStoragePanelManuallyHiddenNpcId = npcId;
+                SetMember(frame, "visible", false);
+                Log("Personal Storage close button clicked; npcId=" + npcId + ".");
+            }
+            catch (Exception exception)
+            {
+                Log("Could not close the Personal Storage panel: " + exception);
+            }
+        }
+
+        private static bool AttachPersonalStorageCloseClickHandler(object button)
+        {
+            if (button == null)
+                return false;
+            if (Object.ReferenceEquals(personalStorageCloseButtonClickBound, button))
+                return true;
+
+            object clickListener = GetMember(button, "onClick");
+            if (clickListener == null)
+            {
+                Log("WARNING: Storage panel close-button onClick listener is unavailable.");
+                return false;
+            }
+
+            MethodInfo handler = typeof(Runtime).GetMethod(
+                "OnPersonalStorageCloseClick",
+                BindingFlags.Static | BindingFlags.NonPublic);
+            if (handler == null)
+                return false;
+
+            MethodInfo[] methods = clickListener.GetType().GetMethods(
+                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+            int i;
+            for (i = 0; i < methods.Length; i++)
+            {
+                if (methods[i].Name != "Add")
+                    continue;
+
+                ParameterInfo[] parameters = methods[i].GetParameters();
+                if (parameters.Length != 1 ||
+                    !typeof(Delegate).IsAssignableFrom(parameters[0].ParameterType))
+                    continue;
+
+                try
+                {
+                    Delegate callback = Delegate.CreateDelegate(
+                        parameters[0].ParameterType, handler);
+                    methods[i].Invoke(clickListener, new object[] { callback });
+                    personalStorageCloseButtonClickBound = button;
+                    Log("Attached close-button click handler to the Personal Storage header.");
+                    return true;
+                }
+                catch
+                {
+                    // Try another compatible event-listener overload.
+                }
+            }
+
+            Log("WARNING: Could not attach the Personal Storage close-button click handler.");
+            return false;
+        }
+
+        private static void EnsurePersonalStoragePanelCloseButton(object frame, float width)
+        {
+            if (frame == null)
+                return;
+
+            Type graphType = FindType("FairyGUI.GGraph");
+            Type textType = FindType("FairyGUI.GTextField");
+            if (graphType == null || textType == null)
+            {
+                Log("WARNING: FairyGUI GGraph/GTextField unavailable; close button cannot be created.");
+                return;
+            }
+
+            object button = FindDirectChildByName(frame, "ASR_PersonalStorageCloseButton");
+            if (button == null)
+            {
+                button = Activator.CreateInstance(graphType);
+                SetMember(button, "name", "ASR_PersonalStorageCloseButton");
+                Call(frame, "AddChild", button);
+            }
+
+            SetMember(button, "x", Math.Max(0f, width - 27f));
+            SetMember(button, "y", 4f);
+            SetMember(button, "touchable", true);
+            SetMember(button, "draggable", false);
+            object lineColor = CreateUnityColor(0.75f, 0.58f, 0.39f, 1f);
+            object fillColor = CreateUnityColor(0.16f, 0.10f, 0.07f, 1f);
+            DrawPersonalStorageRect(button, 22f, 22f, lineColor, fillColor);
+
+            object glyph = FindDirectChildByName(button, "ASR_PersonalStorageCloseGlyph");
+            if (glyph == null)
+            {
+                glyph = Activator.CreateInstance(textType);
+                SetMember(glyph, "name", "ASR_PersonalStorageCloseGlyph");
+                Call(button, "AddChild", glyph);
+            }
+
+            SetMember(glyph, "text", "X");
+            SetMember(glyph, "fontSize", 16);
+            SetMember(glyph, "bold", true);
+            SetMember(glyph, "align", "center");
+            SetMember(glyph, "verticalAlign", "middle");
+            SetMember(glyph, "touchable", false);
+            object glyphColor = CreateUnityColor(0.96f, 0.88f, 0.72f, 1f);
+            if (glyphColor != null)
+                SetMember(glyph, "color", glyphColor);
+            SetMember(glyph, "x", 0f);
+            SetMember(glyph, "y", -1f);
+            Call(glyph, "SetSize", 22f, 24f);
+            Call(button, "SetChildIndex", glyph, 0);
+            Call(frame, "SetChildIndex", button, 3);
+            AttachPersonalStorageCloseClickHandler(button);
         }
 
         private static object CreatePersonalStoragePanel(object window, float width, float height)
@@ -1468,7 +1725,7 @@ namespace AdventureStorageRings
             SetMember(title, "x", 8f);
             SetMember(title, "y", 4f);
             SetMember(title, "touchable", false);
-            Call(title, "SetSize", width - 16f, 22f);
+            Call(title, "SetSize", width - 44f, 22f);
             Call(frame, "AddChild", title);
             Call(frame, "SetChildIndex", title, 2);
 
@@ -1604,7 +1861,7 @@ namespace AdventureStorageRings
                         SetMember(titleRepair, "x", 8f);
                         SetMember(titleRepair, "y", 4f);
                         SetMember(titleRepair, "touchable", false);
-                        Call(titleRepair, "SetSize", panelWidth - 16f, 22f);
+                        Call(titleRepair, "SetSize", panelWidth - 44f, 22f);
                         Call(frame, "SetChildIndex", titleRepair, 2);
                     }
                 }
@@ -1626,7 +1883,8 @@ namespace AdventureStorageRings
                     // the main window.
                     // Convert the page-space position into UI_WindowEquip-local coordinates.
                     SetMember(frame, "x",
-                        equipmentPageX + equipmentPageWidth - panelWidth - 8f - windowX);
+                        equipmentPageX + equipmentPageWidth - panelWidth - 8f - windowX +
+                        panelWidth * PersonalStorageHorizontalShiftFraction);
                     SetMember(frame, "y",
                         equipmentPageY - windowY - panelHeight - 8f);
                 }
