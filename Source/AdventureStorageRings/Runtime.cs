@@ -1346,7 +1346,7 @@ namespace AdventureStorageRings
             object dragListener = GetMember(header, "onDragStart");
             if (dragListener == null)
             {
-                Log("WARNING: Header onDragMove listener is unavailable; header dragging is disabled.");
+                Log("WARNING: Header onDragStart listener is unavailable; header dragging is disabled.");
                 return false;
             }
 
