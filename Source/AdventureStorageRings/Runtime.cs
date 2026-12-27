@@ -1679,15 +1679,13 @@ namespace AdventureStorageRings
             SetMember(glyph, "text", "X");
             SetMember(glyph, "fontSize", 16);
             SetMember(glyph, "bold", true);
-            SetMember(glyph, "align", "center");
-            SetMember(glyph, "verticalAlign", "middle");
             SetMember(glyph, "touchable", false);
             object glyphColor = CreateUnityColor(0.96f, 0.88f, 0.72f, 1f);
             if (glyphColor != null)
                 SetMember(glyph, "color", glyphColor);
-            SetMember(glyph, "x", 0f);
+            SetMember(glyph, "x", 5f);
             SetMember(glyph, "y", -1f);
-            Call(glyph, "SetSize", 22f, 24f);
+            Call(glyph, "SetSize", 12f, 24f);
             Call(button, "SetChildIndex", glyph, 0);
             Call(frame, "SetChildIndex", button, 3);
             AttachPersonalStorageCloseClickHandler(button);
