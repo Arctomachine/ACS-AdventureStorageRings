@@ -37,6 +37,7 @@ namespace AdventureStorageRings
         private static float originalBagCellListScaleX = 1f;
         private static float originalBagCellListScaleY = 1f;
         private static bool originalBagCellListScaleCaptured;
+        private static object personalStorageHeaderDragBound;
         private static object lastPreparedUiPanel;
         private static object lastPreparedUiNpc;
         private static object lastPreparedUiList;
@@ -1312,6 +1313,85 @@ namespace AdventureStorageRings
             return background;
         }
 
+        private static void OnPersonalStorageHeaderDragMove(object context)
+        {
+            try
+            {
+                object header = GetMember(context, "sender");
+                if (header == null)
+                    header = context;
+                object frame = GetMember(header, "parent");
+                if (header == null || frame == null)
+                    return;
+
+                float deltaX = ToFloat(GetMember(header, "x"), 0f);
+                float deltaY = ToFloat(GetMember(header, "y"), 0f);
+                if (Math.Abs(deltaX) < 0.01f && Math.Abs(deltaY) < 0.01f)
+                    return;
+
+                SetMember(frame, "x", ToFloat(GetMember(frame, "x"), 0f) + deltaX);
+                SetMember(frame, "y", ToFloat(GetMember(frame, "y"), 0f) + deltaY);
+                SetMember(header, "x", 0f);
+                SetMember(header, "y", 0f);
+            }
+            catch (Exception exception)
+            {
+                Log("Could not move personal storage panel from header drag: " + exception);
+            }
+        }
+
+        private static bool AttachPersonalStorageHeaderDragHandler(object header)
+        {
+            if (header == null)
+                return false;
+            if (Object.ReferenceEquals(personalStorageHeaderDragBound, header))
+                return true;
+
+            object dragListener = GetMember(header, "onDragMove");
+            if (dragListener == null)
+            {
+                Log("WARNING: Header onDragMove listener is unavailable; header dragging is disabled.");
+                return false;
+            }
+
+            MethodInfo handler = typeof(Runtime).GetMethod(
+                "OnPersonalStorageHeaderDragMove",
+                BindingFlags.Static | BindingFlags.NonPublic);
+            if (handler == null)
+                return false;
+
+            MethodInfo[] methods = dragListener.GetType().GetMethods(
+                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+            int i;
+            for (i = 0; i < methods.Length; i++)
+            {
+                if (methods[i].Name != "Add")
+                    continue;
+
+                ParameterInfo[] parameters = methods[i].GetParameters();
+                if (parameters.Length != 1 ||
+                    !typeof(Delegate).IsAssignableFrom(parameters[0].ParameterType))
+                    continue;
+
+                try
+                {
+                    Delegate callback = Delegate.CreateDelegate(
+                        parameters[0].ParameterType, handler);
+                    methods[i].Invoke(dragListener, new object[] { callback });
+                    personalStorageHeaderDragBound = header;
+                    Log("Attached panel-move handler to the Personal Storage header.");
+                    return true;
+                }
+                catch
+                {
+                    // Try another compatible event-listener overload.
+                }
+            }
+
+            Log("WARNING: Could not attach the Personal Storage header drag handler.");
+            return false;
+        }
+
         private static void EnsurePersonalStoragePanelHeader(object frame, float width)
         {
             if (frame == null)
@@ -1329,8 +1409,8 @@ namespace AdventureStorageRings
             {
                 header = Activator.CreateInstance(graphType);
                 SetMember(header, "name", "ASR_PersonalStorageHeader");
-                SetMember(header, "touchable", false);
-                SetMember(header, "draggable", false);
+                SetMember(header, "touchable", true);
+                SetMember(header, "draggable", true);
                 SetMember(header, "x", 0f);
                 SetMember(header, "y", 0f);
 
@@ -1346,8 +1426,9 @@ namespace AdventureStorageRings
 
             SetMember(header, "x", 0f);
             SetMember(header, "y", 0f);
-            SetMember(header, "touchable", false);
-            SetMember(header, "draggable", false);
+            SetMember(header, "touchable", true);
+            SetMember(header, "draggable", true);
+            AttachPersonalStorageHeaderDragHandler(header);
             object lineColorForRepair = CreateUnityColor(0.65f, 0.55f, 0.37f, 0.98f);
             object headerFillForRepair = CreateUnityColor(0.24f, 0.18f, 0.10f, 0.99f);
             MethodInfo drawMethod = DrawPersonalStorageRect(header, width, 30f,
@@ -1550,7 +1631,7 @@ namespace AdventureStorageRings
                 // The frame receives dragging only through the transparent
                 // header hit region; the background and inventory list intercept
                 // input so dragging elsewhere is disabled.
-                SetMember(frame, "draggable", true);
+                SetMember(frame, "draggable", false);
                 object panelBackground = FindDirectChildByName(frame, "ASR_PersonalStorageBackground");
                 if (panelBackground != null)
                 {
@@ -1561,8 +1642,9 @@ namespace AdventureStorageRings
                 object panelHeader = FindDirectChildByName(frame, "ASR_PersonalStorageHeader");
                 if (panelHeader != null)
                 {
-                    SetMember(panelHeader, "touchable", false);
-                    SetMember(panelHeader, "draggable", false);
+                    SetMember(panelHeader, "touchable", true);
+                    SetMember(panelHeader, "draggable", true);
+                    AttachPersonalStorageHeaderDragHandler(panelHeader);
                 }
                 // Only initialize visibility when creating the frame. Later
                 // inventory refreshes must not reopen it or override the
