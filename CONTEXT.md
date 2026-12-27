@@ -175,19 +175,21 @@ Still open:
 ### Character inventory panel UI — 27 Dec 2026
 
 - The separate personal storage panel is a FairyGUI `GComponent` parented to `UI_WindowEquip`; its child list is the original `m_bagcell` GList. The Storage Ring remains on the normal equipment page and right-click toggles the panel only on adventure maps.
-- The original inventory-header image was identified in the ACS 1.268 prefab as sibling n130 at approximately x=307, y=-40, width=169, height=39. Only this exact GImage should be hidden; broad overlap-based hiding was removed because it hid unrelated character-window artwork.
-- Legacy-frame cleanup must only dispose the mod-owned child named `ASR_PersonalStoragePanel`. Do not scan/remove arbitrary `UI_WindowFrame` children from `UI_NpcInfo`; those can be the character-window background.
-- Inventory cells use native 50x66 dimensions. The expanded GList disables `autoResizeItem`, resets cell/list scales to 1, and keeps the vanilla -12 line gap to avoid vertically stretched slots.
+- The original inventory-header background is the ACS 1.268 prefab image n130 at approximately x=307, y=-40, width=169, height=39. Header cleanup now scans only `UI_WindowEquip` descendants, excluding the bag list and mod-owned panel; it hides the n130 image and the text field(s) occupying the old header strip. Captured references are scoped per `UI_WindowEquip` instance. Do not scan/remove arbitrary `UI_WindowFrame` children from `UI_NpcInfo`; those can be the character-window background.
+- Legacy-frame cleanup must only dispose the mod-owned child named `ASR_PersonalStoragePanel`.
+- Preserve the prefab `m_bagcell` GList scale. Do not force list or cell scale to 1. Added pooled cells copy the first vanilla cell's exact width, height, scaleX and scaleY, rather than using hard-coded 50x66 dimensions. Keep the vanilla -12 line gap.
+- The separate FairyGUI panel has explicit `GGraph` background and title-strip rectangles, ordered behind the inventory list/title. The panel is initially centered above the character page with its bottom edge 8 pixels above the page top; user-dragged position is retained across refreshes.
+- Dragging is restricted to the header: the panel itself is not draggable; the header is draggable and its `onDragMove` callback transfers the delta to the parent panel. The panel background intercepts non-header presses and the inventory list remains interactive.
 - Panel refresh must not force its visibility back to true. The child panel should inherit the equipment page's visibility, and manual open/close state is controlled by right-clicking the equipped Storage Ring.
-- Current UI regression investigation: diagnostics log `UI_WindowEquip` visibility, its parent and sibling page visibility, and watch FairyGUI `GObject.set_visible(bool)` changes. If switching to another character page leaves the panel visible, compare these entries to identify the actual page/controller that changes. This behavior is not yet runtime-verified.
+- The global FairyGUI `GObject.set_visible(bool)` diagnostic hook was removed because it added work to every UI visibility change. The hot-path cache and lightweight postfix remain. The visual cleanup, native scale matching, top placement and header-only drag are source changes awaiting in-game verification.
 
 
 ### Inventory UI performance regression mitigation — 27 Dec 2026
 
 - `Panel_Equpt.UpdateDate` still receives a Harmony prefix/postfix, but the prefix now compares panel/NPC/list/ring/map references, ring tier, adventure state, required display-cell count, list parent and slot-9 button validity before running layout work. If the state is unchanged, it returns immediately; vanilla remains responsible for refreshing item contents.
 - Full list creation, button registration, FairyGUI bounds calculation, frame setup, and verbose layout diagnostics run only after a real UI/capacity state change. The equipped ring key is cached.
-- The postfix no longer redraws the panel GGraphs on each update. It only restores the cached original inventory header references if vanilla makes them visible again.
-- Existing panel background and title strip are redrawn only when their dimensions change.
+- The postfix no longer redraws panel GGraphs on each update. It restores the scoped original inventory header references if vanilla makes them visible again; when the original title is not yet found, the scan retries only within `UI_WindowEquip` and skips the inventory list/personal panel.
+- Panel background and title-strip GGraphs are redrawn during full layout setup, not on ordinary item refreshes.
 - Removed the global Harmony postfix on `FairyGUI.GObject.set_visible(bool)`. That hook ran for every FairyGUI visibility change across the game and performed equipment-page checks; it was diagnostic only and is not retained.
 - Ring equip/unequip's explicit UI refresh invalidates the setup cache, ensuring the new capacity is applied once. Ordinary item pickups with unchanged capacity should use the fast path.
 - These changes target the reported stalls on character-window open/tab switch and on item pickup with the inventory open. They are code-level mitigations and still need in-game timing verification.
