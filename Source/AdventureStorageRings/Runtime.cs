@@ -41,6 +41,18 @@ namespace AdventureStorageRings
         private static object personalStorageCloseButtonClickBound;
         private static int lastAdventureUiScanNpcId = -1;
         private static object lastAdventureUiScanMap;
+        private static object adventureStoragePanelHost;
+        private static object adventureStoragePanelFrame;
+        private static object adventureStorageBagList;
+        private static object adventureStorageNpc;
+        private static int adventureStorageRequiredCount = -1;
+        private static int adventureStorageChildCount;
+        private static float adventureStorageHostWidth = -1f;
+        private static float adventureStorageHostHeight = -1f;
+        private static float adventureStorageOriginalListX;
+        private static float adventureStorageOriginalListY;
+        private static float adventureStorageOriginalListHeight;
+        private static bool adventureStorageOriginalListPositionCaptured;
         private static object lastPreparedUiPanel;
         private static object lastPreparedUiNpc;
         private static object lastPreparedUiList;
@@ -59,6 +71,8 @@ namespace AdventureStorageRings
         private const float PersonalStorageHorizontalShiftFraction = 0.6f;
         private const string PersonalStorageFrameName = "ASR_PersonalStoragePanel";
         private const string PersonalStorageToggleName = "ASR_PersonalStorageToggle";
+        private const string AdventureStorageFrameName = "ASR_AdventureCharacterStoragePanel";
+        private const float AdventureStorageEdgeInset = 8f;
 
         internal static bool IsConvertingStorageRingArtifact
         {
@@ -910,9 +924,9 @@ namespace AdventureStorageRings
             if (scrollPane == null || currentCharacterBagCellList == null)
                 return false;
 
-            return Object.ReferenceEquals(
-                GetMember(scrollPane, "owner"),
-                currentCharacterBagCellList);
+            object owner = GetMember(scrollPane, "owner");
+            return Object.ReferenceEquals(owner, currentCharacterBagCellList) ||
+                Object.ReferenceEquals(owner, adventureStorageBagList);
         }
 
         internal static void StopCharacterPreviewWheelRotation(object scrollPane, object context)
@@ -1111,7 +1125,388 @@ namespace AdventureStorageRings
             // inverted, so UpdateDate's postfix re-showed the old title/image.
             SetOriginalBagCellHeaderBackgroundVisible(!lastPreparedUiAdventureMap);
             if (lastPreparedUiAdventureMap)
-                ScanAdventureCharacterInventoryUi(GetMember(panel, "npc"), GetMember(GetMember(panel, "npc"), "map"));
+            {
+                object npc = GetMember(panel, "npc");
+                object npcMap = GetMember(npc, "map");
+                ScanAdventureCharacterInventoryUi(npc, npcMap);
+                EnsureAdventureCharacterStoragePanel(npc, GetNpcBagCellDisplayCount(npc));
+            }
+            else
+            {
+                RestoreAdventureCharacterStorageList();
+            }
+        }
+
+        private static object FindAdventureCharacterBagList(out object thingInfo)
+        {
+            thingInfo = null;
+            Type rootType = FindType("FairyGUI.GRoot");
+            object root = GetStaticMember(rootType, "inst");
+            if (root == null)
+                return null;
+
+            object gameWindow = FindDirectChildByName(root, "Wnd_GameMain");
+            object gameUi = FindDirectChildByName(gameWindow, "UI_WindowGameMain");
+            object mainList = FindDirectChildByName(gameUi, "MainList");
+            thingInfo = FindDirectChildByName(mainList, "thinginfo");
+            if (thingInfo == null)
+                return null;
+
+            object frame = FindDirectChildByName(thingInfo, AdventureStorageFrameName);
+            object list = frame == null
+                ? FindDirectChildByName(thingInfo, "bagcell")
+                : FindDirectChildByName(frame, "bagcell");
+            Type listType = FindType("FairyGUI.GList");
+            if (list == null || listType == null || !listType.IsInstanceOfType(list))
+                return null;
+
+            return list;
+        }
+
+        private static object CreateAdventureCharacterStoragePanel(object host, float width, float height)
+        {
+            Type componentType = FindType("FairyGUI.GComponent");
+            Type graphType = FindType("FairyGUI.GGraph");
+            Type textType = FindType("FairyGUI.GTextField");
+            if (componentType == null || graphType == null || textType == null)
+            {
+                Log("ERROR: FairyGUI components unavailable; adventure storage panel cannot be created.");
+                return null;
+            }
+
+            object frame = Activator.CreateInstance(componentType);
+            SetMember(frame, "name", AdventureStorageFrameName);
+            SetMember(frame, "touchable", true);
+            SetMember(frame, "draggable", false);
+            Call(frame, "SetSize", width, height);
+
+            object background = Activator.CreateInstance(graphType);
+            SetMember(background, "name", "ASR_AdventureStorageBackground");
+            SetMember(background, "x", 0f);
+            SetMember(background, "y", 0f);
+            SetMember(background, "touchable", true);
+            SetMember(background, "draggable", false);
+            object lineColor = CreateUnityColor(0.65f, 0.55f, 0.37f, 0.98f);
+            object fillColor = CreateUnityColor(0.12f, 0.095f, 0.065f, 0.98f);
+            DrawPersonalStorageRect(background, width, height, lineColor, fillColor);
+            Call(frame, "AddChild", background);
+            Call(frame, "SetChildIndex", background, 0);
+
+            object header = Activator.CreateInstance(graphType);
+            SetMember(header, "name", "ASR_AdventureStorageHeader");
+            SetMember(header, "x", 0f);
+            SetMember(header, "y", 0f);
+            SetMember(header, "touchable", false);
+            SetMember(header, "draggable", false);
+            object headerLine = CreateUnityColor(0.65f, 0.55f, 0.37f, 0.98f);
+            object headerFill = CreateUnityColor(0.24f, 0.18f, 0.10f, 0.99f);
+            DrawPersonalStorageRect(header, width, 30f, headerLine, headerFill);
+            Call(frame, "AddChild", header);
+            Call(frame, "SetChildIndex", header, 1);
+
+            object title = Activator.CreateInstance(textType);
+            SetMember(title, "name", "ASR_AdventureStorageTitle");
+            SetMember(title, "text", "Personal Storage");
+            SetMember(title, "fontSize", 16);
+            SetMember(title, "bold", true);
+            SetMember(title, "touchable", false);
+            object titleColor = CreateUnityColor(0.93f, 0.84f, 0.64f, 1f);
+            if (titleColor != null)
+                SetMember(title, "color", titleColor);
+            SetMember(title, "x", 8f);
+            SetMember(title, "y", 4f);
+            Call(title, "SetSize", width - 16f, 22f);
+            Call(frame, "AddChild", title);
+            Call(frame, "SetChildIndex", title, 2);
+
+            Call(host, "AddChild", frame);
+            if (!Object.ReferenceEquals(GetMember(frame, "parent"), host))
+            {
+                Log("ERROR: Could not attach the fixed adventure storage panel to thinginfo.");
+                return null;
+            }
+
+            Log("Created fixed adventure character storage panel; width=" +
+                width + ", height=" + height + ", no drag/close controls.");
+            return frame;
+        }
+
+        private static void EnsureAdventureCharacterStoragePanel(object npc, int requiredCount)
+        {
+            if (npc == null || !IsAdventureMapActive(npc))
+                return;
+
+            try
+            {
+                object host;
+                object list = FindAdventureCharacterBagList(out host);
+                if (list == null || host == null)
+                {
+                    Log("WARNING: Could not locate MainList/thinginfo/bagcell for the adventure character inventory.");
+                    return;
+                }
+
+                Type buttonType = FindType("XiaWorld.UI.InGame.UI_Bnt_EquipItem");
+                Type slotType = FindType("XiaWorld.g_emEquipType");
+                if (buttonType == null || slotType == null || !slotType.IsEnum)
+                {
+                    Log("ERROR: Adventure inventory UI button or equipment slot enum is unavailable.");
+                    return;
+                }
+
+                object existingFrame = FindDirectChildByName(host, AdventureStorageFrameName);
+                if (existingFrame != null &&
+                    !Object.ReferenceEquals(GetMember(existingFrame, "parent"), host))
+                    existingFrame = null;
+
+                Array children = Call(list, "GetChildren") as Array;
+                if (children == null)
+                {
+                    Log("ERROR: Adventure character bagcell.GetChildren() did not return an array.");
+                    return;
+                }
+
+                int currentCount = children.Length;
+                if (requiredCount < VanillaCharacterBagCells)
+                    requiredCount = VanillaCharacterBagCells;
+                if (requiredCount > MaxCharacterBagCells)
+                    requiredCount = MaxCharacterBagCells;
+
+                bool listChanged = !Object.ReferenceEquals(adventureStorageBagList, list);
+                if (listChanged)
+                {
+                    adventureStorageBagList = list;
+                    adventureStoragePanelHost = host;
+                    adventureStoragePanelFrame = existingFrame;
+                    adventureStorageNpc = null;
+                    adventureStorageRequiredCount = -1;
+                    adventureStorageChildCount = 0;
+                    adventureStorageOriginalListPositionCaptured = false;
+                }
+
+                bool frameCreated = false;
+                if (existingFrame == null)
+                {
+                    if (!adventureStorageOriginalListPositionCaptured)
+                    {
+                        adventureStorageOriginalListX = ToFloat(GetMember(list, "x"), 0f);
+                        adventureStorageOriginalListY = ToFloat(GetMember(list, "y"), 0f);
+                        adventureStorageOriginalListHeight = ToFloat(GetMember(list, "height"), 182f);
+                        adventureStorageOriginalListPositionCaptured = true;
+                    }
+
+                    float initialListWidth = ToFloat(GetMember(list, "width"), 127f);
+                    float initialListHeight = ToFloat(GetMember(list, "height"), 182f);
+                    float scaleX = Math.Abs(ToFloat(GetMember(list, "scaleX"), 1f));
+                    float scaleY = Math.Abs(ToFloat(GetMember(list, "scaleY"), 1f));
+                    if (scaleX <= 0.01f) scaleX = 1f;
+                    if (scaleY <= 0.01f) scaleY = 1f;
+                    float initialWidth = initialListWidth * scaleX + PersonalStoragePadding * 2f;
+                    float initialHeight = initialListHeight * scaleY +
+                        PersonalStorageListTop + PersonalStoragePadding;
+                    existingFrame = CreateAdventureCharacterStoragePanel(host, initialWidth, initialHeight);
+                    if (existingFrame == null)
+                        return;
+                    frameCreated = true;
+                }
+
+                // Recreate missing pooled cells and retain every occupied cell,
+                // even if the wearer has since lost capacity.
+                int targetCount = Math.Max(requiredCount, GetHighestOccupiedBagCellCount(npc));
+                if (targetCount > MaxCharacterBagCells)
+                    targetCount = MaxCharacterBagCells;
+
+                for (int i = currentCount; i < targetCount; i++)
+                {
+                    object newChild = Call(list, "AddItemFromPool");
+                    if (newChild == null || !buttonType.IsInstanceOfType(newChild))
+                    {
+                        if (newChild != null)
+                            Call(list, "RemoveChildToPool", newChild);
+                        Log("ERROR: Adventure bagcell pool did not create UI_Bnt_EquipItem for slot index " + i + ".");
+                        return;
+                    }
+                }
+
+                children = Call(list, "GetChildren") as Array;
+                if (children == null)
+                    return;
+
+                object nativeCell = children.Length > 0 ? children.GetValue(0) : null;
+                float nativeCellWidth = ToFloat(GetMember(nativeCell, "width"), 50f);
+                float nativeCellHeight = ToFloat(GetMember(nativeCell, "height"), 66f);
+                float nativeCellScaleX = ToFloat(GetMember(nativeCell, "scaleX"), 1f);
+                float nativeCellScaleY = ToFloat(GetMember(nativeCell, "scaleY"), 1f);
+
+                int displayCount = Math.Min(children.Length, MaxCharacterBagCells);
+                for (int i = 0; i < displayCount; i++)
+                {
+                    object child = children.GetValue(i);
+                    if (child == null || !buttonType.IsInstanceOfType(child))
+                    {
+                        Log("ERROR: Adventure bagcell child " + i + " is not UI_Bnt_EquipItem.");
+                        continue;
+                    }
+
+                    object slot = Enum.ToObject(slotType, FirstCharacterBagCell + i);
+                    SetMember(child, "data", slot);
+                    SetMember(child, "visible", i < targetCount);
+                    if (i >= VanillaCharacterBagCells)
+                    {
+                        if (Math.Abs(ToFloat(GetMember(child, "width"), nativeCellWidth) - nativeCellWidth) > 0.5f ||
+                            Math.Abs(ToFloat(GetMember(child, "height"), nativeCellHeight) - nativeCellHeight) > 0.5f)
+                            Call(child, "SetSize", nativeCellWidth, nativeCellHeight);
+                        SetMember(child, "scaleX", nativeCellScaleX);
+                        SetMember(child, "scaleY", nativeCellScaleY);
+                    }
+                }
+
+                SetMember(list, "foldInvisibleItems", true);
+                ExpandBagCellListToFit(list, children, targetCount);
+
+                float listWidth = ToFloat(GetMember(list, "width"), 127f);
+                float listHeight = ToFloat(GetMember(list, "height"), 182f);
+                float listScaleX = Math.Abs(ToFloat(GetMember(list, "scaleX"), 1f));
+                float listScaleY = Math.Abs(ToFloat(GetMember(list, "scaleY"), 1f));
+                if (listScaleX <= 0.01f) listScaleX = 1f;
+                if (listScaleY <= 0.01f) listScaleY = 1f;
+                float panelWidth = listWidth * listScaleX + PersonalStoragePadding * 2f;
+                float panelHeight = listHeight * listScaleY +
+                    PersonalStorageListTop + PersonalStoragePadding;
+
+                if (frameCreated ||
+                    Math.Abs(ToFloat(GetMember(existingFrame, "width"), 0f) - panelWidth) > 0.5f ||
+                    Math.Abs(ToFloat(GetMember(existingFrame, "height"), 0f) - panelHeight) > 0.5f)
+                {
+                    Call(existingFrame, "SetSize", panelWidth, panelHeight);
+                    object background = FindDirectChildByName(existingFrame, "ASR_AdventureStorageBackground");
+                    if (background != null)
+                        DrawPersonalStorageRect(background, panelWidth, panelHeight,
+                            CreateUnityColor(0.65f, 0.55f, 0.37f, 0.98f),
+                            CreateUnityColor(0.12f, 0.095f, 0.065f, 0.98f));
+                    object header = FindDirectChildByName(existingFrame, "ASR_AdventureStorageHeader");
+                    if (header != null)
+                        DrawPersonalStorageRect(header, panelWidth, 30f,
+                            CreateUnityColor(0.65f, 0.55f, 0.37f, 0.98f),
+                            CreateUnityColor(0.24f, 0.18f, 0.10f, 0.99f));
+                    object title = FindDirectChildByName(existingFrame, "ASR_AdventureStorageTitle");
+                    if (title != null)
+                        Call(title, "SetSize", panelWidth - 16f, 22f);
+                }
+
+                if (!Object.ReferenceEquals(GetMember(list, "parent"), existingFrame))
+                    Call(existingFrame, "AddChild", list);
+                if (!Object.ReferenceEquals(GetMember(list, "parent"), existingFrame))
+                {
+                    Log("ERROR: Could not reparent the adventure bagcell list into its fixed storage panel.");
+                    return;
+                }
+
+                SetMember(existingFrame, "draggable", false);
+                SetMember(existingFrame, "visible", true);
+                object backgroundObject = FindDirectChildByName(existingFrame, "ASR_AdventureStorageBackground");
+                object headerObject = FindDirectChildByName(existingFrame, "ASR_AdventureStorageHeader");
+                if (backgroundObject != null)
+                {
+                    SetMember(backgroundObject, "touchable", true);
+                    SetMember(backgroundObject, "draggable", false);
+                    Call(existingFrame, "SetChildIndex", backgroundObject, 0);
+                }
+                if (headerObject != null)
+                {
+                    SetMember(headerObject, "touchable", false);
+                    SetMember(headerObject, "draggable", false);
+                    Call(existingFrame, "SetChildIndex", headerObject, 1);
+                }
+                object titleObject = FindDirectChildByName(existingFrame, "ASR_AdventureStorageTitle");
+                if (titleObject != null)
+                    Call(existingFrame, "SetChildIndex", titleObject, 2);
+
+                SetMember(list, "x", PersonalStoragePadding);
+                SetMember(list, "y", PersonalStorageListTop);
+                SetMember(list, "touchable", true);
+                SetMember(list, "draggable", false);
+                object scrollPane = GetMember(list, "scrollPane");
+                if (scrollPane != null)
+                {
+                    SetMember(scrollPane, "mouseWheelEnabled", true);
+                    Call(scrollPane, "SetSize", listWidth, listHeight);
+                    Call(scrollPane, "UpdateScrollBarVisible");
+                }
+
+                float hostWidth = ToFloat(GetMember(host, "width"), 0f);
+                float hostHeight = ToFloat(GetMember(host, "height"), 0f);
+                SetMember(existingFrame, "x", hostWidth - panelWidth - AdventureStorageEdgeInset);
+                SetMember(existingFrame, "y", hostHeight - panelHeight - AdventureStorageEdgeInset);
+
+                adventureStoragePanelHost = host;
+                adventureStoragePanelFrame = existingFrame;
+                adventureStorageNpc = npc;
+                adventureStorageRequiredCount = targetCount;
+                adventureStorageChildCount = children.Length;
+                adventureStorageHostWidth = hostWidth;
+                adventureStorageHostHeight = hostHeight;
+
+                Log("Fixed adventure character storage panel configured: npcId=" +
+                    ToInt(GetMember(npc, "ID"), -1) +
+                    ", cells=" + targetCount +
+                    ", childCount=" + children.Length +
+                    ", host=" + FormatUiMember(host, "name") +
+                    ", hostWidth=" + hostWidth +
+                    ", hostHeight=" + hostHeight +
+                    ", frameX=" + FormatUiMember(existingFrame, "x") +
+                    ", frameY=" + FormatUiMember(existingFrame, "y") +
+                    ", frameWidth=" + panelWidth +
+                    ", frameHeight=" + panelHeight +
+                    ", listX=" + FormatUiMember(list, "x") +
+                    ", listY=" + FormatUiMember(list, "y") +
+                    ", noDrag=true, noClose=true.");
+            }
+            catch (Exception exception)
+            {
+                Log("Could not assemble fixed adventure character storage panel: " + exception);
+            }
+        }
+
+        private static void RestoreAdventureCharacterStorageList()
+        {
+            try
+            {
+                if (adventureStorageBagList == null || adventureStoragePanelHost == null)
+                    return;
+
+                if (Object.ReferenceEquals(GetMember(adventureStorageBagList, "parent"), adventureStoragePanelFrame))
+                {
+                    Call(adventureStoragePanelHost, "AddChild", adventureStorageBagList);
+                    if (adventureStorageOriginalListPositionCaptured)
+                    {
+                        SetMember(adventureStorageBagList, "x", adventureStorageOriginalListX);
+                        SetMember(adventureStorageBagList, "y", adventureStorageOriginalListY);
+                        SetMember(adventureStorageBagList, "height", adventureStorageOriginalListHeight);
+                    }
+                }
+
+                if (adventureStoragePanelFrame != null &&
+                    Object.ReferenceEquals(GetMember(adventureStoragePanelFrame, "parent"), adventureStoragePanelHost))
+                {
+                    Call(adventureStoragePanelHost, "RemoveChild", adventureStoragePanelFrame);
+                    Call(adventureStoragePanelFrame, "Dispose");
+                }
+
+                adventureStoragePanelHost = null;
+                adventureStoragePanelFrame = null;
+                adventureStorageBagList = null;
+                adventureStorageNpc = null;
+                adventureStorageRequiredCount = -1;
+                adventureStorageChildCount = 0;
+                adventureStorageHostWidth = -1f;
+                adventureStorageHostHeight = -1f;
+                adventureStorageOriginalListPositionCaptured = false;
+            }
+            catch (Exception exception)
+            {
+                Log("Could not restore the adventure character inventory list: " + exception);
+            }
         }
 
         private static void ScanAdventureCharacterInventoryUi(object npc, object npcMap)
