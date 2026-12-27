@@ -29,6 +29,16 @@ namespace AdventureStorageRings
         private static readonly List<bool> originalBagCellHeaderDecorationVisibility =
             new List<bool>();
         private static bool originalBagCellHeaderBackgroundCaptured;
+        private static object lastPreparedUiPanel;
+        private static object lastPreparedUiNpc;
+        private static object lastPreparedUiList;
+        private static object lastPreparedUiRing;
+        private static object lastPreparedUiMap;
+        private static int lastPreparedUiRingTier;
+        private static int lastPreparedUiDisplayCount = -1;
+        private static int lastPreparedUiChildCount;
+        private static bool lastPreparedUiAdventureMap;
+        private static bool lastPreparedUiStateValid;
         private const int MaxVisibleCharacterBagRows = 3;
         private const float VanillaBagCellListHeight = 72f;
         private const int InventoryRowGap = -12;
@@ -551,52 +561,100 @@ namespace AdventureStorageRings
             }
         }
 
+        private static bool HasValidStorageRingEquipmentButton(object panel, object window)
+        {
+            IDictionary buttons = GetMember(panel, "bnts") as IDictionary;
+            object slot = GetStorageRingSlotKey();
+            if (buttons == null || slot == null || !buttons.Contains(slot))
+                return false;
+
+            object button = buttons[slot];
+            Type buttonType = FindType("XiaWorld.UI.InGame.UI_Bnt_EquipItem");
+            return button != null && buttonType != null &&
+                buttonType.IsInstanceOfType(button) &&
+                Object.ReferenceEquals(GetMember(button, "parent"), window);
+        }
+
         internal static void PrepareCharacterBagCellUi(object panel)
         {
             if (panel == null)
                 return;
 
-            currentEquipmentPanel = panel;
-            EnsureStorageRingEquipmentButton(panel);
             object npc = GetMember(panel, "npc");
-            if (npc == null)
-                return;
-
-            object ringInSlot = GetEquippedRing(npc);
-            object equip = GetMember(npc, "Equip");
-            IDictionary equipmentMap = GetMember(equip, "m_mapEquips") as IDictionary;
-            object npcName = GetMember(npc, "Name");
-            object npcId = GetMember(npc, "ID");
-            string slot9Description = ringInSlot == null
-                ? "<empty>"
-                : GetDefName(ringInSlot) + " T" + ToInt(GetMember(ringInSlot, "Rate"), 0);
-            string keySummary = String.Empty;
-            if (equipmentMap != null)
-            {
-                foreach (DictionaryEntry entry in equipmentMap)
-                {
-                    if (keySummary.Length > 0)
-                        keySummary += ",";
-                    keySummary += ToInt(entry.Key, -1) + "=" +
-                        (entry.Value == null ? "<null>" : GetDefName(entry.Value));
-                }
-            }
-
-            Log("Equipment UI context: panelHash=" + panel.GetHashCode() +
-                ", npcHash=" + npc.GetHashCode() +
-                ", npcName=" + Convert.ToString(npcName) +
-                ", npcId=" + Convert.ToString(npcId) +
-                ", slot9=" + slot9Description +
-                ", equipmentKeys=[" + keySummary + "].");
-
             object ui = GetMember(panel, "UIInfo");
             object list = GetMember(ui, "m_bagcell");
-            currentCharacterBagCellList = list;
-            if (list == null)
-            {
-                Log("WARNING: UI_WindowEquip.m_bagcell was not found.");
+            if (npc == null || ui == null || list == null)
                 return;
-            }
+
+            object ring = GetEquippedRing(npc);
+            int ringTier = ring == null ? 0 : ToInt(GetMember(ring, "Rate"), 0);
+            object npcMap = GetMember(npc, "map");
+            bool adventureMap = IsAdventureMapFromMap(npcMap);
+            int occupiedCells = GetHighestOccupiedBagCellCount(npc);
+            int requiredCount = Math.Max(GetNpcBagCellCount(npc), occupiedCells);
+            if (requiredCount > MaxCharacterBagCells)
+                requiredCount = MaxCharacterBagCells;
+
+            object listParent = GetMember(list, "parent");
+            string listParentName = Convert.ToString(GetMember(listParent, "name"));
+            bool correctListParent = adventureMap
+                ? listParentName == PersonalStorageFrameName
+                : Object.ReferenceEquals(listParent, ui);
+            bool slotButtonValid = HasValidStorageRingEquipmentButton(panel, ui);
+
+            bool cacheMatches = lastPreparedUiStateValid &&
+                Object.ReferenceEquals(lastPreparedUiPanel, panel) &&
+                Object.ReferenceEquals(lastPreparedUiNpc, npc) &&
+                Object.ReferenceEquals(lastPreparedUiList, list) &&
+                Object.ReferenceEquals(lastPreparedUiRing, ring) &&
+                Object.ReferenceEquals(lastPreparedUiMap, npcMap) &&
+                lastPreparedUiRingTier == ringTier &&
+                lastPreparedUiDisplayCount == requiredCount &&
+                lastPreparedUiAdventureMap == adventureMap &&
+                lastPreparedUiChildCount >= requiredCount &&
+                correctListParent &&
+                slotButtonValid;
+
+            currentEquipmentPanel = panel;
+            currentCharacterBagCellList = list;
+
+            if (cacheMatches)
+                return;
+
+            // Full layout work is only done when the panel/NPC/list changes,
+            // ring or adventure map changes, slot capacity changes, or a
+            // required native UI component is missing.
+            EnsureStorageRingEquipmentButton(panel);
+            PrepareCharacterBagCellUiCore(panel, npc, ui, list, requiredCount,
+                occupiedCells, adventureMap, ring, ringTier);
+
+            Array children = Call(list, "GetChildren") as Array;
+            lastPreparedUiPanel = panel;
+            lastPreparedUiNpc = npc;
+            lastPreparedUiList = list;
+            lastPreparedUiRing = ring;
+            lastPreparedUiMap = npcMap;
+            lastPreparedUiRingTier = ringTier;
+            lastPreparedUiDisplayCount = requiredCount;
+            lastPreparedUiChildCount = children == null ? 0 : children.Length;
+            lastPreparedUiAdventureMap = adventureMap;
+            lastPreparedUiStateValid = children != null &&
+                children.Length >= requiredCount &&
+                HasValidStorageRingEquipmentButton(panel, ui);
+        }
+
+        private static void PrepareCharacterBagCellUiCore(
+            object panel,
+            object npc,
+            object ui,
+            object list,
+            int requiredCount,
+            int occupiedCells,
+            bool adventureMap,
+            object ringInSlot,
+            int ringTier)
+        {
+            IDictionary equipmentMap = GetMember(GetMember(npc, "Equip"), "m_mapEquips") as IDictionary;
 
             NormalizePersonalStoragePanelHost(ui, list);
 
@@ -617,14 +675,6 @@ namespace AdventureStorageRings
             }
 
             int currentCount = children.Length;
-            int requiredCount = GetNpcBagCellDisplayCount(npc);
-            if (requiredCount > MaxCharacterBagCells)
-                requiredCount = MaxCharacterBagCells;
-
-            // m_bagcell is a regular GList in the 1.268 generated equipment
-            // window. GList.numItems only creates items for virtual lists;
-            // create additional regular-list children from the list's own
-            // default item so they retain the game's native button component.
             object virtualValue = GetMember(list, "_virtual");
             bool isVirtual = virtualValue != null && Convert.ToBoolean(virtualValue);
             if (requiredCount > currentCount && isVirtual)
@@ -661,9 +711,6 @@ namespace AdventureStorageRings
                 return;
             }
 
-            // Panel_Equpt's constructor registers the six prefab children once.
-            // Any cells created after construction must be registered here
-            // before the original UpdateDate iterates bnts and binds handlers.
             int childCount = Math.Min(children.Length, MaxCharacterBagCells);
             for (i = 0; i < childCount; i++)
             {
@@ -686,17 +733,20 @@ namespace AdventureStorageRings
                 SetMember(child, "visible", i < requiredCount);
             }
 
-            // Preserve a contiguous layout when empty overflow cells are hidden.
             SetMember(list, "foldInvisibleItems", true);
-
-            // Expand the list inside its own scroll viewport, then assemble
-            // the ring slot and personal cells into a separate framed panel.
             ExpandBagCellListToFit(list, children, requiredCount);
-
-            EnsurePersonalStoragePanel(ui, list);
+            EnsurePersonalStoragePanel(ui, list, npc, occupiedCells, adventureMap);
 
             children = Call(list, "GetChildren") as Array;
             LogBagCellUiLayout(list, children);
+
+            Log("Prepared personal inventory UI: npcId=" +
+                ToInt(GetMember(npc, "ID"), -1) +
+                ", ring=" + (ringInSlot == null ? "<none>" : GetDefName(ringInSlot)) +
+                ", ringTier=" + ringTier +
+                ", occupiedCells=" + occupiedCells +
+                ", requiredCells=" + requiredCount +
+                ", equipEntryCount=" + (equipmentMap == null ? -1 : equipmentMap.Count) + ".");
         }
 
         private static void ExpandBagCellListToFit(object list, Array children, int requiredCount)
@@ -839,32 +889,17 @@ namespace AdventureStorageRings
             Call(context, "StopPropagation");
         }
 
+        private static bool IsAdventureMapFromMap(object npcMap)
+        {
+            object ardSaveLifeArea = GetMember(npcMap, "ArdSaveLifeArea");
+            return ardSaveLifeArea != null && !Convert.ToBoolean(ardSaveLifeArea);
+        }
+
         internal static bool IsAdventureMapActive(object currentNpc)
         {
             try
             {
-                object npcMap = GetMember(currentNpc, "map");
-                object ardSaveLifeArea = GetMember(npcMap, "ArdSaveLifeArea");
-                // In ACS 1.268 the flag is true on the home map and
-                // false on the adventure map. The UI panel is only needed
-                // while travelling, so invert the persisted home-map flag.
-                bool active = ardSaveLifeArea != null &&
-                    !Convert.ToBoolean(ardSaveLifeArea);
-
-                object biomeName = GetMember(npcMap, "BiomeName");
-                object lifeAreaGrids = GetMember(npcMap, "LifeAreaGrids");
-                ICollection grids = lifeAreaGrids as ICollection;
-                int gridCount = grids == null ? -1 : grids.Count;
-
-                Log("Adventure-map detection: npcId=" +
-                    ToInt(GetMember(currentNpc, "ID"), -1) +
-                    ", ArdSaveLifeArea=" +
-                    (ardSaveLifeArea == null ? "<null>" : Convert.ToString(ardSaveLifeArea)) +
-                    ", biome=" + Convert.ToString(biomeName) +
-                    ", lifeAreaGridCount=" + gridCount +
-                    ", adventureMap=" + active + ".");
-
-                return active;
+                return IsAdventureMapFromMap(GetMember(currentNpc, "map"));
             }
             catch (Exception exception)
             {
@@ -910,6 +945,9 @@ namespace AdventureStorageRings
         private static void CaptureOriginalBagCellHeaderBackground(object window, object list)
         {
             if (window == null || list == null)
+                return;
+
+            if (originalBagCellHeaderBackgroundCaptured)
                 return;
 
             // The prefab's inventory strip is n130 at x=307,y=-40,w=169,h=39.
@@ -987,54 +1025,26 @@ namespace AdventureStorageRings
 
             if (!foundHeaderImage)
                 Log("WARNING: Original inventory header image n130 was not found among UI_WindowEquip children.");
+
+            originalBagCellHeaderBackgroundCaptured = true;
         }
 
         internal static void FinalizeCharacterBagCellUi(object panel)
         {
-            try
-            {
-                if (panel == null)
-                    return;
+            if (panel == null || !Object.ReferenceEquals(panel, lastPreparedUiPanel))
+                return;
 
-                object window = GetMember(panel, "UIInfo");
-                object list = GetMember(window, "m_bagcell");
-                if (window == null || list == null)
-                    return;
+            object window = GetMember(panel, "UIInfo");
+            object list = GetMember(window, "m_bagcell");
+            if (window == null || list == null)
+                return;
 
-                // Vanilla UpdateDate can re-show the old header after the
-                // prefix has arranged the expanded inventory. Hide it again
-                // after the game finishes its own refresh.
+            // Cache prefab references once. Vanilla can re-show these two
+            // objects during UpdateDate, so only restore visibility if needed.
+            if (!originalBagCellHeaderBackgroundCaptured)
                 CaptureOriginalBagCellHeaderBackground(window, list);
-                SetOriginalBagCellHeaderBackgroundVisible(false);
 
-                object frame = FindDirectChildByName(window, PersonalStorageFrameName);
-                if (frame != null)
-                {
-                    float panelWidth = ToFloat(GetMember(frame, "width"), 0f);
-                    object background = FindDirectChildByName(frame, "ASR_PersonalStorageBackground");
-                    object header = FindDirectChildByName(frame, "ASR_PersonalStorageHeader");
-                    object lineColor = CreateUnityColor(0.65f, 0.55f, 0.37f, 0.95f);
-                    if (background != null)
-                    {
-                        object fillColor = CreateUnityColor(0.12f, 0.095f, 0.065f, 0.94f);
-                        DrawPersonalStorageRect(background,
-                            panelWidth,
-                            ToFloat(GetMember(frame, "height"), 0f),
-                            lineColor,
-                            fillColor);
-                    }
-                    if (header != null)
-                    {
-                        object headerFill = CreateUnityColor(0.24f, 0.18f, 0.10f, 0.98f);
-                        DrawPersonalStorageRect(header, panelWidth, 30f,
-                            lineColor, headerFill);
-                    }
-                }
-            }
-            catch (Exception exception)
-            {
-                Log("Could not finalize character inventory panel UI: " + exception);
-            }
+            SetOriginalBagCellHeaderBackgroundVisible(false);
         }
 
         private static void SetOriginalBagCellHeaderBackgroundVisible(bool visible)
@@ -1048,7 +1058,11 @@ namespace AdventureStorageRings
 
                 bool wasVisible = i < originalBagCellHeaderDecorationVisibility.Count &&
                     originalBagCellHeaderDecorationVisibility[i];
-                SetMember(decoration, "visible", visible ? wasVisible : false);
+                bool targetVisible = visible ? wasVisible : false;
+                object currentVisible = GetMember(decoration, "visible");
+                if (currentVisible == null ||
+                    Convert.ToBoolean(currentVisible) != targetVisible)
+                    SetMember(decoration, "visible", targetVisible);
             }
         }
 
@@ -1090,91 +1104,6 @@ namespace AdventureStorageRings
 
             if (removed > 0)
                 Log("Removed legacy native storage frame(s) by component type; count=" + removed + ".");
-        }
-
-        internal static void LogEquipmentPageVisibilityChange(object changedObject)
-        {
-            try
-            {
-                if (currentEquipmentPanel == null || changedObject == null)
-                    return;
-
-                object window = GetMember(currentEquipmentPanel, "UIInfo");
-                if (window == null)
-                    return;
-
-                object parent = GetMember(window, "parent");
-                bool related = Object.ReferenceEquals(changedObject, window) ||
-                    Object.ReferenceEquals(changedObject, parent);
-
-                if (!related)
-                {
-                    Array siblings = Call(parent, "GetChildren") as Array;
-                    if (siblings != null)
-                    {
-                        int i;
-                        for (i = 0; i < siblings.Length; i++)
-                        {
-                            if (Object.ReferenceEquals(siblings.GetValue(i), changedObject))
-                            {
-                                related = true;
-                                break;
-                            }
-                        }
-                    }
-                }
-
-                if (!related)
-                    return;
-
-                Log("Equipment page visibility changed; object=" +
-                    DescribeEquipmentPageState(changedObject) + ".");
-                LogEquipmentPageHierarchy(window);
-            }
-            catch (Exception exception)
-            {
-                Log("Could not inspect equipment page visibility change: " + exception);
-            }
-        }
-
-        private static string DescribeEquipmentPageState(object target)
-        {
-            if (target == null)
-                return "<null>";
-
-            return target.GetType().FullName +
-                "(name=" + FormatUiMember(target, "name") +
-                ", visible=" + FormatUiMember(target, "visible") +
-                ", visibleInHierarchy=" + FormatUiMember(target, "visibleInHierarchy") +
-                ", x=" + FormatUiMember(target, "x") +
-                ", y=" + FormatUiMember(target, "y") +
-                ", width=" + FormatUiMember(target, "width") +
-                ", height=" + FormatUiMember(target, "height") + ")";
-        }
-
-        private static void LogEquipmentPageHierarchy(object window)
-        {
-            if (window == null)
-                return;
-
-            object parent = GetMember(window, "parent");
-            Log("Equipment page hierarchy: page=" + DescribeEquipmentPageState(window) +
-                ", parent=" + DescribeEquipmentPageState(parent) + ".");
-
-            Array siblings = Call(parent, "GetChildren") as Array;
-            if (siblings == null)
-                return;
-
-            int i;
-            for (i = 0; i < siblings.Length; i++)
-            {
-                object sibling = siblings.GetValue(i);
-                if (sibling == null)
-                    continue;
-
-                Log("Equipment page sibling: " + DescribeEquipmentPageState(sibling) +
-                    ", isEquipmentPage=" + Object.ReferenceEquals(sibling, window) + ".");
-            }
         }
 
         private static void NormalizePersonalStoragePanelHost(object window, object list)
@@ -1312,10 +1241,14 @@ namespace AdventureStorageRings
                     (drawMethod != null) + ".");
             }
 
-            object lineColorForRepair = CreateUnityColor(0.65f, 0.55f, 0.37f, 0.95f);
-            object headerFillForRepair = CreateUnityColor(0.24f, 0.18f, 0.10f, 0.98f);
-            DrawPersonalStorageRect(header, width, 30f,
-                lineColorForRepair, headerFillForRepair);
+            if (Math.Abs(ToFloat(GetMember(header, "width"), 0f) - width) > 0.5f ||
+                Math.Abs(ToFloat(GetMember(header, "height"), 0f) - 30f) > 0.5f)
+            {
+                object lineColorForRepair = CreateUnityColor(0.65f, 0.55f, 0.37f, 0.95f);
+                object headerFillForRepair = CreateUnityColor(0.24f, 0.18f, 0.10f, 0.98f);
+                DrawPersonalStorageRect(header, width, 30f,
+                    lineColorForRepair, headerFillForRepair);
+            }
         }
 
         private static object CreatePersonalStoragePanel(object window, float width, float height)
@@ -1367,7 +1300,8 @@ namespace AdventureStorageRings
             return frame;
         }
 
-        private static bool EnsurePersonalStoragePanel(object window, object list)
+        private static bool EnsurePersonalStoragePanel(
+            object window, object list, object npc, int occupiedCells, bool adventureMap)
         {
             if (window == null || list == null)
                 return false;
@@ -1381,7 +1315,6 @@ namespace AdventureStorageRings
                     return false;
                 }
 
-                object npc = GetMember(currentEquipmentPanel, "npc");
                 int npcId = ToInt(GetMember(npc, "ID"), -1);
                 if (npcId != personalStoragePanelCurrentNpcId)
                 {
@@ -1391,9 +1324,6 @@ namespace AdventureStorageRings
                 }
 
                 object frame = FindDirectChildByName(window, PersonalStorageFrameName);
-                LogEquipmentPageHierarchy(window);
-                bool adventureMap = IsAdventureMapActive(npc);
-                int occupiedCells = GetHighestOccupiedBagCellCount(npc);
                 bool showPanel = adventureMap || occupiedCells > VanillaCharacterBagCells;
 
                 RemoveLegacyPersonalStorageToggle(window);
@@ -1474,9 +1404,18 @@ namespace AdventureStorageRings
                 }
                 else
                 {
-                    Call(frame, "SetSize", panelWidth, panelHeight);
+                    float oldFrameWidth = ToFloat(GetMember(frame, "width"), 0f);
+                    float oldFrameHeight = ToFloat(GetMember(frame, "height"), 0f);
+                    bool frameSizeChanged = Math.Abs(oldFrameWidth - panelWidth) > 0.5f ||
+                        Math.Abs(oldFrameHeight - panelHeight) > 0.5f;
+                    if (frameSizeChanged)
+                        Call(frame, "SetSize", panelWidth, panelHeight);
+
                     object background = FindDirectChildByName(frame, "ASR_PersonalStorageBackground");
-                    if (background != null)
+                    if (background != null &&
+                        (frameSizeChanged ||
+                         Math.Abs(ToFloat(GetMember(background, "width"), 0f) - panelWidth) > 0.5f ||
+                         Math.Abs(ToFloat(GetMember(background, "height"), 0f) - panelHeight) > 0.5f))
                     {
                         object repairLineColor = CreateUnityColor(0.65f, 0.55f, 0.37f, 0.95f);
                         object repairFillColor = CreateUnityColor(0.12f, 0.095f, 0.065f, 0.94f);
@@ -1748,6 +1687,18 @@ namespace AdventureStorageRings
                 return "<null>";
 
             return Convert.ToString(value);
+        }
+
+        private static void InvalidateCharacterBagCellUiCache()
+        {
+            lastPreparedUiStateValid = false;
+            lastPreparedUiPanel = null;
+            lastPreparedUiNpc = null;
+            lastPreparedUiList = null;
+            lastPreparedUiRing = null;
+            lastPreparedUiMap = null;
+            lastPreparedUiDisplayCount = -1;
+            lastPreparedUiChildCount = 0;
         }
 
         internal static void RefreshCharacterEquipmentUi(object npc)
