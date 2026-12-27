@@ -1014,6 +1014,51 @@ namespace AdventureStorageRings
                 Log("Removed legacy native storage frame(s) by component type; count=" + removed + ".");
         }
 
+        internal static void LogEquipmentPageVisibilityChange(object changedObject)
+        {
+            try
+            {
+                if (currentEquipmentPanel == null || changedObject == null)
+                    return;
+
+                object window = GetMember(currentEquipmentPanel, "UIInfo");
+                if (window == null)
+                    return;
+
+                object parent = GetMember(window, "parent");
+                bool related = Object.ReferenceEquals(changedObject, window) ||
+                    Object.ReferenceEquals(changedObject, parent);
+
+                if (!related)
+                {
+                    Array siblings = Call(parent, "GetChildren") as Array;
+                    if (siblings != null)
+                    {
+                        int i;
+                        for (i = 0; i < siblings.Length; i++)
+                        {
+                            if (Object.ReferenceEquals(siblings.GetValue(i), changedObject))
+                            {
+                                related = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                if (!related)
+                    return;
+
+                Log("Equipment page visibility changed; object=" +
+                    DescribeEquipmentPageState(changedObject) + ".");
+                LogEquipmentPageHierarchy(window);
+            }
+            catch (Exception exception)
+            {
+                Log("Could not inspect equipment page visibility change: " + exception);
+            }
+        }
+
         private static string DescribeEquipmentPageState(object target)
         {
             if (target == null)
