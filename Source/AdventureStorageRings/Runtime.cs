@@ -1018,11 +1018,10 @@ namespace AdventureStorageRings
                 bool inOriginalHeaderRect = x < 484f && x + width > 299f &&
                     y < 5f && y + height > -54f;
                 bool isOriginalHeaderImage = isImage &&
-                    (childName == "n130" ||
-                     (Math.Abs(x - 307f) <= 12f &&
-                      Math.Abs(y + 40f) <= 12f &&
-                      Math.Abs(width - 169f) <= 20f &&
-                      Math.Abs(height - 39f) <= 12f));
+                    Math.Abs(x - 307f) <= 12f &&
+                    Math.Abs(y + 40f) <= 12f &&
+                    Math.Abs(width - 169f) <= 20f &&
+                    Math.Abs(height - 39f) <= 12f;
                 bool isOriginalHeaderTitle = isText && inOriginalHeaderRect &&
                     width >= 24f && width <= 220f &&
                     height >= 10f && height <= 52f;
@@ -1877,6 +1876,8 @@ namespace AdventureStorageRings
                         ", y=" + FormatUiMember(child, "y") +
                         ", width=" + FormatUiMember(child, "width") +
                         ", height=" + FormatUiMember(child, "height") +
+                        ", scaleX=" + FormatUiMember(child, "scaleX") +
+                        ", scaleY=" + FormatUiMember(child, "scaleY") +
                         ", visible=" + FormatUiMember(child, "visible") +
                         ", visibleInHierarchy=" + FormatUiMember(child, "visibleInHierarchy") +
                         ", parentIsList=" + Object.ReferenceEquals(GetMember(child, "parent"), list) + ".");
