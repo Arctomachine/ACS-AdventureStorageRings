@@ -1512,35 +1512,34 @@ namespace AdventureStorageRings
                     return;
 
                 if (Object.ReferenceEquals(GetMember(adventureStorageBagList, "parent"), adventureStoragePanelFrame))
-                {
                     Call(adventureStoragePanelHost, "AddChild", adventureStorageBagList);
-                    if (adventureStorageOriginalListPositionCaptured)
-                    {
-                        SetMember(adventureStorageBagList, "x", adventureStorageOriginalListX);
-                        SetMember(adventureStorageBagList, "y", adventureStorageOriginalListY);
-                        SetMember(adventureStorageBagList, "height", adventureStorageOriginalListHeight);
-                    }
 
-                    Array restoredChildren = Call(adventureStorageBagList, "GetChildren") as Array;
-                    if (restoredChildren != null)
-                    {
-                        for (int i = 0; i < restoredChildren.Length; i++)
-                        {
-                            object child = restoredChildren.GetValue(i);
-                            if (child != null)
-                                SetMember(child, "visible", i < VanillaCharacterBagCells);
-                        }
-                    }
+                if (adventureStorageOriginalListPositionCaptured)
+                {
+                    SetMember(adventureStorageBagList, "x", adventureStorageOriginalListX);
+                    SetMember(adventureStorageBagList, "y", adventureStorageOriginalListY);
+                    SetMember(adventureStorageBagList, "height", adventureStorageOriginalListHeight);
+                }
 
-                    object restoredScrollPane = GetMember(adventureStorageBagList, "scrollPane");
-                    if (restoredScrollPane != null && adventureStorageOriginalListPositionCaptured)
+                Array restoredChildren = Call(adventureStorageBagList, "GetChildren") as Array;
+                if (restoredChildren != null)
+                {
+                    for (int i = 0; i < restoredChildren.Length; i++)
                     {
-                        SetMember(restoredScrollPane, "mouseWheelEnabled", true);
-                        Call(restoredScrollPane, "SetSize",
-                            ToFloat(GetMember(adventureStorageBagList, "width"), 127f),
-                            adventureStorageOriginalListHeight);
-                        Call(restoredScrollPane, "UpdateScrollBarVisible");
+                        object child = restoredChildren.GetValue(i);
+                        if (child != null)
+                            SetMember(child, "visible", i < VanillaCharacterBagCells);
                     }
+                }
+
+                object restoredScrollPane = GetMember(adventureStorageBagList, "scrollPane");
+                if (restoredScrollPane != null && adventureStorageOriginalListPositionCaptured)
+                {
+                    SetMember(restoredScrollPane, "mouseWheelEnabled", true);
+                    Call(restoredScrollPane, "SetSize",
+                        ToFloat(GetMember(adventureStorageBagList, "width"), 127f),
+                        adventureStorageOriginalListHeight);
+                    Call(restoredScrollPane, "UpdateScrollBarVisible");
                 }
 
                 if (adventureStoragePanelFrame != null &&
