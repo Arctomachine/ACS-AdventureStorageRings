@@ -1504,6 +1504,27 @@ namespace AdventureStorageRings
                         SetMember(adventureStorageBagList, "y", adventureStorageOriginalListY);
                         SetMember(adventureStorageBagList, "height", adventureStorageOriginalListHeight);
                     }
+
+                    Array restoredChildren = Call(adventureStorageBagList, "GetChildren") as Array;
+                    if (restoredChildren != null)
+                    {
+                        for (int i = 0; i < restoredChildren.Length; i++)
+                        {
+                            object child = restoredChildren.GetValue(i);
+                            if (child != null)
+                                SetMember(child, "visible", i < VanillaCharacterBagCells);
+                        }
+                    }
+
+                    object restoredScrollPane = GetMember(adventureStorageBagList, "scrollPane");
+                    if (restoredScrollPane != null && adventureStorageOriginalListPositionCaptured)
+                    {
+                        SetMember(restoredScrollPane, "mouseWheelEnabled", true);
+                        Call(restoredScrollPane, "SetSize",
+                            ToFloat(GetMember(adventureStorageBagList, "width"), 127f),
+                            adventureStorageOriginalListHeight);
+                        Call(restoredScrollPane, "UpdateScrollBarVisible");
+                    }
                 }
 
                 if (adventureStoragePanelFrame != null &&
