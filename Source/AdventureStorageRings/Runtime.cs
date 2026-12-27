@@ -1312,30 +1312,27 @@ namespace AdventureStorageRings
             return background;
         }
 
-        private static void OnPersonalStorageHeaderDragMove(object context)
+        private static void OnPersonalStorageHeaderDragStart(object context)
         {
             try
             {
                 object header = GetMember(context, "sender");
                 if (header == null)
-                    header = context;
+                    return;
+
                 object frame = GetMember(header, "parent");
-                if (header == null || frame == null)
+                if (frame == null)
                     return;
 
-                float deltaX = ToFloat(GetMember(header, "x"), 0f);
-                float deltaY = ToFloat(GetMember(header, "y"), 0f);
-                if (Math.Abs(deltaX) < 0.01f && Math.Abs(deltaY) < 0.01f)
-                    return;
-
-                SetMember(frame, "x", ToFloat(GetMember(frame, "x"), 0f) + deltaX);
-                SetMember(frame, "y", ToFloat(GetMember(frame, "y"), 0f) + deltaY);
-                SetMember(header, "x", 0f);
-                SetMember(header, "y", 0f);
+                // FairyGUI alternative drag: the header is the drag handle,
+                // but the parent panel is the object that actually moves.
+                Call(context, "PreventDefault");
+                int touchPointId = ToInt(GetMember(context, "data"), -1);
+                Call(frame, "StartDrag", touchPointId);
             }
             catch (Exception exception)
             {
-                Log("Could not move personal storage panel from header drag: " + exception);
+                Log("Could not start personal storage panel drag from header: " + exception);
             }
         }
 
@@ -1346,7 +1343,7 @@ namespace AdventureStorageRings
             if (Object.ReferenceEquals(personalStorageHeaderDragBound, header))
                 return true;
 
-            object dragListener = GetMember(header, "onDragMove");
+            object dragListener = GetMember(header, "onDragStart");
             if (dragListener == null)
             {
                 Log("WARNING: Header onDragMove listener is unavailable; header dragging is disabled.");
@@ -1354,7 +1351,7 @@ namespace AdventureStorageRings
             }
 
             MethodInfo handler = typeof(Runtime).GetMethod(
-                "OnPersonalStorageHeaderDragMove",
+                "OnPersonalStorageHeaderDragStart",
                 BindingFlags.Static | BindingFlags.NonPublic);
             if (handler == null)
                 return false;
@@ -1378,7 +1375,7 @@ namespace AdventureStorageRings
                         parameters[0].ParameterType, handler);
                     methods[i].Invoke(dragListener, new object[] { callback });
                     personalStorageHeaderDragBound = header;
-                    Log("Attached panel-move handler to the Personal Storage header.");
+                    Log("Attached alternative drag handler to the Personal Storage header.");
                     return true;
                 }
                 catch
