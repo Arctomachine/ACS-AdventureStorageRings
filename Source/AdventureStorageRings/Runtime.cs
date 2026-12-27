@@ -1065,13 +1065,13 @@ namespace AdventureStorageRings
                 return "<null>";
 
             return target.GetType().FullName +
-                "{name=" + FormatUiMember(target, "name") +
+                "(name=" + FormatUiMember(target, "name") +
                 ", visible=" + FormatUiMember(target, "visible") +
                 ", visibleInHierarchy=" + FormatUiMember(target, "visibleInHierarchy") +
                 ", x=" + FormatUiMember(target, "x") +
                 ", y=" + FormatUiMember(target, "y") +
                 ", width=" + FormatUiMember(target, "width") +
-                ", height=" + FormatUiMember(target, "height") + "}";
+                ", height=" + FormatUiMember(target, "height") + ")";
         }
 
         private static void LogEquipmentPageHierarchy(object window)
@@ -1104,7 +1104,6 @@ namespace AdventureStorageRings
             if (window == null || list == null)
                 return;
 
-            object equipmentPage = GetMember(window, "parent");
             RemoveLegacyNativeStorageFrames(window, list, window);
             // Do not scan UI_NpcInfo's other children: its UI_WindowFrame
             // is the character-window background, not the inventory panel.
