@@ -171,6 +171,16 @@ Still open:
 - A CI workflow now runs the pure-Lua capacity tests and checks that the mod metadata JSON and item XML are well-formed.
 - Important runtime risks remain: verify that the direct expanded-index `AddBagThing` path preserves all vanilla bookkeeping; verify the artifact output conversion's item lifecycle; verify the equipment button's FairyGUI event delegate signature; and verify the `DeleBagThing` transpiler replacement count on the live 1.268 runtime.
 
+
+### Character inventory panel UI — 27 Dec 2026
+
+- The separate personal storage panel is a FairyGUI `GComponent` parented to `UI_WindowEquip`; its child list is the original `m_bagcell` GList. The Storage Ring remains on the normal equipment page and right-click toggles the panel only on adventure maps.
+- The original inventory-header image was identified in the ACS 1.268 prefab as sibling n130 at approximately x=307, y=-40, width=169, height=39. Only this exact GImage should be hidden; broad overlap-based hiding was removed because it hid unrelated character-window artwork.
+- Legacy-frame cleanup must only dispose the mod-owned child named `ASR_PersonalStoragePanel`. Do not scan/remove arbitrary `UI_WindowFrame` children from `UI_NpcInfo`; those can be the character-window background.
+- Inventory cells use native 50x66 dimensions. The expanded GList disables `autoResizeItem`, resets cell/list scales to 1, and keeps the vanilla -12 line gap to avoid vertically stretched slots.
+- Panel refresh must not force its visibility back to true. The child panel should inherit the equipment page's visibility, and manual open/close state is controlled by right-clicking the equipped Storage Ring.
+- Current UI regression investigation: diagnostics log `UI_WindowEquip` visibility, its parent and sibling page visibility, and watch FairyGUI `GObject.set_visible(bool)` changes. If switching to another character page leaves the panel visible, compare these entries to identify the actual page/controller that changes. This behavior is not yet runtime-verified.
+
 ## 9. Agent workflow rules
 
 - Read this file before repository exploration or code changes.
