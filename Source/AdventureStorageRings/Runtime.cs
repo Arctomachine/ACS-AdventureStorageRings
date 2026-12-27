@@ -709,6 +709,25 @@ namespace AdventureStorageRings
                 object firstChild = children.GetValue(0);
                 float itemWidth = ToFloat(GetMember(firstChild, "width"), 50f);
                 float itemHeight = ToFloat(GetMember(firstChild, "height"), 66f);
+
+                // Do not let FairyGUI stretch each equipment slot to fill an
+                // expanded viewport. Keep the native 50x66 button footprint.
+                itemWidth = 50f;
+                itemHeight = 66f;
+                SetMember(list, "autoResizeItem", false);
+                SetMember(list, "_autoResizeItem", false);
+                int nativeCellIndex;
+                for (nativeCellIndex = 0; nativeCellIndex < children.Length; nativeCellIndex++)
+                {
+                    object cell = children.GetValue(nativeCellIndex);
+                    if (cell == null)
+                        continue;
+
+                    SetMember(cell, "scaleX", 1f);
+                    SetMember(cell, "scaleY", 1f);
+                    Call(cell, "SetSize", itemWidth, itemHeight);
+                }
+
                 float listWidth = ToFloat(GetMember(list, "width"), 322f);
                 float columnGap = ToFloat(GetMember(list, "columnGap"), 2f);
                 float columnPitch = itemWidth + columnGap;
@@ -785,6 +804,9 @@ namespace AdventureStorageRings
                     ", fourthRowCells=" + fourthRowCells +
                     ", halfFourthRow=" + showHalfFourthRow +
                     ", rowPitch=" + rowPitch +
+                    ", autoResizeItem=" + FormatUiMember(list, "autoResizeItem") +
+                    ", firstCellHeight=" + (children.Length > 0
+                        ? FormatUiMember(children.GetValue(0), "height") : "<none>") +
                     ", viewportHeight=" + ToFloat(GetMember(list, "height"), 0f) +
                     ", separatePanel=true" +
                     ", contentHeight=" + contentHeight +
@@ -897,15 +919,9 @@ namespace AdventureStorageRings
                 return;
 
             originalBagCellHeaderBackgroundCaptured = true;
-            bool listIsChildOfWindow = Object.ReferenceEquals(GetMember(list, "parent"), window);
-            float listX = listIsChildOfWindow
-                ? ToFloat(GetMember(list, "x"), 311f) : 311f;
-            float listY = listIsChildOfWindow
-                ? ToFloat(GetMember(list, "y"), -40f) : -40f;
-            float headerLeft = listX - 22f;
-            float headerTop = listY - 18f;
-            float headerRight = listX + 250f;
-            float headerBottom = listY + 45f;
+            // ACS 1.268's original inventory header is the single GImage
+            // sibling at x=307,y=-40,w=169,h=39 (n130 in the prefab).
+            // Do not hide neighbouring character-window artwork.
             Array siblings = Call(window, "GetChildren") as Array;
             if (siblings == null)
                 return;
@@ -918,33 +934,28 @@ namespace AdventureStorageRings
                     continue;
 
                 string typeName = sibling.GetType().FullName ?? String.Empty;
-                bool visualObject =
-                    typeName.IndexOf("GImage", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    typeName.IndexOf("GTextField", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    typeName.IndexOf("GComponent", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    typeName.IndexOf("GLoader", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    typeName.IndexOf("GGraph", StringComparison.OrdinalIgnoreCase) >= 0;
-                if (!visualObject)
+                if (typeName.IndexOf("GImage", StringComparison.OrdinalIgnoreCase) < 0)
                     continue;
 
                 float x = ToFloat(GetMember(sibling, "x"), 0f);
                 float y = ToFloat(GetMember(sibling, "y"), 0f);
                 float width = ToFloat(GetMember(sibling, "width"), 0f);
                 float height = ToFloat(GetMember(sibling, "height"), 0f);
-                bool overlapsHeader = x < headerRight && x + width > headerLeft &&
-                    y < headerBottom && y + height > headerTop &&
-                    width >= 24f && height >= 10f;
+                bool isInventoryHeader = Math.Abs(x - 307f) <= 6f &&
+                    Math.Abs(y + 40f) <= 6f &&
+                    Math.Abs(width - 169f) <= 12f &&
+                    Math.Abs(height - 39f) <= 8f;
 
-                if (!overlapsHeader)
+                if (!isInventoryHeader)
                     continue;
 
                 bool wasVisible = Convert.ToBoolean(GetMember(sibling, "visible"));
                 originalBagCellHeaderDecorations.Add(sibling);
                 originalBagCellHeaderDecorationVisibility.Add(wasVisible);
-                Log("Captured old inventory header element: name=" +
-                    FormatUiMember(sibling, "name") + ", type=" + typeName +
-                    ", x=" + x + ", y=" + y + ", width=" + width +
-                    ", height=" + height + ", visible=" + wasVisible + ".");
+                SetMember(sibling, "visible", false);
+
+                Log("Hid only the original inventory header image n130; x=" + x +
+                    ", y=" + y + ", width=" + width + ", height=" + height + ".");
             }
         }
 
@@ -1009,8 +1020,8 @@ namespace AdventureStorageRings
 
             object equipmentPage = GetMember(window, "parent");
             RemoveLegacyNativeStorageFrames(window, list, window);
-            if (equipmentPage != null && !Object.ReferenceEquals(equipmentPage, window))
-                RemoveLegacyNativeStorageFrames(equipmentPage, list, window);
+            // Do not scan UI_NpcInfo's other children: its UI_WindowFrame
+            // is the character-window background, not the inventory panel.
 
             object listParent = GetMember(list, "parent");
             string listParentName = Convert.ToString(GetMember(listParent, "name"));
