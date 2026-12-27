@@ -793,8 +793,14 @@ namespace AdventureStorageRings
                     ", halfFourthRow=" + showHalfFourthRow +
                     ", rowPitch=" + rowPitch +
                     ", autoResizeItem=" + FormatUiMember(list, "autoResizeItem") +
+                    ", firstCellWidth=" + (children.Length > 0
+                        ? FormatUiMember(children.GetValue(0), "width") : "<none>") +
                     ", firstCellHeight=" + (children.Length > 0
                         ? FormatUiMember(children.GetValue(0), "height") : "<none>") +
+                    ", firstCellScaleX=" + (children.Length > 0
+                        ? FormatUiMember(children.GetValue(0), "scaleX") : "<none>") +
+                    ", firstCellScaleY=" + (children.Length > 0
+                        ? FormatUiMember(children.GetValue(0), "scaleY") : "<none>") +
                     ", viewportHeight=" + ToFloat(GetMember(list, "height"), 0f) +
                     ", separatePanel=true" +
                     ", contentHeight=" + contentHeight +
@@ -943,10 +949,10 @@ namespace AdventureStorageRings
                 // The old title is a separate text object laid over n130.
                 // Keep this test tightly within that one header strip.
                 bool isInventoryHeaderTitle = isTitle &&
-                    x >= 295f && x <= 335f &&
-                    y >= -52f && y <= -20f &&
-                    width >= 45f && width <= 190f &&
-                    height >= 12f && height <= 42f;
+                    x >= 285f && x <= 490f &&
+                    y >= -62f && y <= 8f &&
+                    width >= 36f && width <= 220f &&
+                    height >= 10f && height <= 52f;
 
                 if (!isInventoryHeaderImage && !isInventoryHeaderTitle)
                     continue;
@@ -981,6 +987,54 @@ namespace AdventureStorageRings
 
             if (!foundHeaderImage)
                 Log("WARNING: Original inventory header image n130 was not found among UI_WindowEquip children.");
+        }
+
+        internal static void FinalizeCharacterBagCellUi(object panel)
+        {
+            try
+            {
+                if (panel == null)
+                    return;
+
+                object window = GetMember(panel, "UIInfo");
+                object list = GetMember(window, "m_bagcell");
+                if (window == null || list == null)
+                    return;
+
+                // Vanilla UpdateDate can re-show the old header after the
+                // prefix has arranged the expanded inventory. Hide it again
+                // after the game finishes its own refresh.
+                CaptureOriginalBagCellHeaderBackground(window, list);
+                SetOriginalBagCellHeaderBackgroundVisible(false);
+
+                object frame = FindDirectChildByName(window, PersonalStorageFrameName);
+                if (frame != null)
+                {
+                    float panelWidth = ToFloat(GetMember(frame, "width"), 0f);
+                    object background = FindDirectChildByName(frame, "ASR_PersonalStorageBackground");
+                    object header = FindDirectChildByName(frame, "ASR_PersonalStorageHeader");
+                    object lineColor = CreateUnityColor(0.65f, 0.55f, 0.37f, 0.95f);
+                    if (background != null)
+                    {
+                        object fillColor = CreateUnityColor(0.12f, 0.095f, 0.065f, 0.94f);
+                        DrawPersonalStorageRect(background,
+                            panelWidth,
+                            ToFloat(GetMember(frame, "height"), 0f),
+                            lineColor,
+                            fillColor);
+                    }
+                    if (header != null)
+                    {
+                        object headerFill = CreateUnityColor(0.24f, 0.18f, 0.10f, 0.98f);
+                        DrawPersonalStorageRect(header, panelWidth, 30f,
+                            lineColor, headerFill);
+                    }
+                }
+            }
+            catch (Exception exception)
+            {
+                Log("Could not finalize character inventory panel UI: " + exception);
+            }
         }
 
         private static void SetOriginalBagCellHeaderBackgroundVisible(bool visible)
