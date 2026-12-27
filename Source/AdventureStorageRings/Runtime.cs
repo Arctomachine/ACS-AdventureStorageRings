@@ -39,8 +39,6 @@ namespace AdventureStorageRings
         private static bool originalBagCellListScaleCaptured;
         private static object personalStorageHeaderDragBound;
         private static object personalStorageCloseButtonClickBound;
-        private static int lastAdventureUiScanNpcId = -1;
-        private static object lastAdventureUiScanMap;
         private static object adventureStoragePanelHost;
         private static object adventureStoragePanelFrame;
         private static object adventureStorageBagList;
@@ -1129,7 +1127,6 @@ namespace AdventureStorageRings
             {
                 object npc = GetMember(panel, "npc");
                 object npcMap = GetMember(npc, "map");
-                ScanAdventureCharacterInventoryUi(npc, npcMap);
                 EnsureAdventureCharacterStoragePanel(npc, GetNpcBagCellDisplayCount(npc));
             }
             else
@@ -1530,128 +1527,6 @@ namespace AdventureStorageRings
             {
                 Log("Could not restore the adventure character inventory list: " + exception);
             }
-        }
-
-        private static void ScanAdventureCharacterInventoryUi(object npc, object npcMap)
-        {
-            int npcId = ToInt(GetMember(npc, "ID"), -1);
-            if (npcId == lastAdventureUiScanNpcId && Object.ReferenceEquals(npcMap, lastAdventureUiScanMap))
-                return;
-
-            lastAdventureUiScanNpcId = npcId;
-            lastAdventureUiScanMap = npcMap;
-
-            try
-            {
-                Type rootType = FindType("FairyGUI.GRoot");
-                object root = GetStaticMember(rootType, "inst");
-                if (root == null)
-                {
-                    Log("Adventure character inventory UI scan could not resolve FairyGUI.GRoot.inst; npcId=" + npcId + ".");
-                    return;
-                }
-
-                ArrayList visited = new ArrayList();
-                int[] stats = new int[] { 0, 0 };
-                ScanAdventureCharacterInventoryUiNode(root, 0, visited, stats);
-                Log("Adventure character inventory UI scan finished; npcId=" + npcId +
-                    ", visitedComponents=" + stats[0] +
-                    ", candidateListsOrEquipContainers=" + stats[1] + ".");
-            }
-            catch (Exception exception)
-            {
-                Log("Adventure character inventory UI scan failed: " + exception);
-            }
-        }
-
-        private static void ScanAdventureCharacterInventoryUiNode(
-            object parent, int depth, ArrayList visited, int[] stats)
-        {
-            if (parent == null || depth > 12 || visited.Count >= 1500)
-                return;
-
-            int i;
-            for (i = 0; i < visited.Count; i++)
-            {
-                if (Object.ReferenceEquals(visited[i], parent))
-                    return;
-            }
-            visited.Add(parent);
-            stats[0]++;
-
-            Array children = Call(parent, "GetChildren") as Array;
-            if (children == null)
-                return;
-
-            string typeName = parent.GetType().FullName ?? String.Empty;
-            bool isList = typeName == "FairyGUI.GList";
-            bool hasEquipItemChildren = false;
-            for (i = 0; i < children.Length; i++)
-            {
-                object child = children.GetValue(i);
-                if (child != null &&
-                    (child.GetType().FullName == "XiaWorld.UI.InGame.UI_Bnt_EquipItem" ||
-                     child.GetType().Name.IndexOf("EquipItem", StringComparison.OrdinalIgnoreCase) >= 0))
-                {
-                    hasEquipItemChildren = true;
-                    break;
-                }
-            }
-
-            if (isList || hasEquipItemChildren)
-            {
-                stats[1]++;
-                Log("Adventure UI inventory candidate: type=" + typeName +
-                    ", name=" + FormatUiMember(parent, "name") +
-                    ", resourceURL=" + FormatUiMember(parent, "resourceURL") +
-                    ", path=" + GetUiParentPath(parent) +
-                    ", childCount=" + children.Length +
-                    ", numItems=" + FormatUiMember(parent, "numItems") +
-                    ", x=" + FormatUiMember(parent, "x") +
-                    ", y=" + FormatUiMember(parent, "y") +
-                    ", width=" + FormatUiMember(parent, "width") +
-                    ", height=" + FormatUiMember(parent, "height") +
-                    ", visible=" + FormatUiMember(parent, "visible") +
-                    ", visibleInHierarchy=" + FormatUiMember(parent, "visibleInHierarchy") + ".");
-
-                int itemCount = Math.Min(children.Length, 8);
-                for (i = 0; i < itemCount; i++)
-                {
-                    object child = children.GetValue(i);
-                    if (child == null)
-                        continue;
-
-                    Log("Adventure UI inventory candidate child: index=" + i +
-                        ", type=" + child.GetType().FullName +
-                        ", name=" + FormatUiMember(child, "name") +
-                        ", data=" + FormatUiMember(child, "data") +
-                        ", x=" + FormatUiMember(child, "x") +
-                        ", y=" + FormatUiMember(child, "y") +
-                        ", visible=" + FormatUiMember(child, "visible") + ".");
-                }
-            }
-
-            if (isList)
-                return;
-
-            for (i = 0; i < children.Length; i++)
-                ScanAdventureCharacterInventoryUiNode(children.GetValue(i), depth + 1, visited, stats);
-        }
-
-        private static string GetUiParentPath(object target)
-        {
-            string path = String.Empty;
-            int depth = 0;
-            while (target != null && depth < 8)
-            {
-                string name = Convert.ToString(GetMember(target, "name"));
-                if (String.IsNullOrEmpty(name))
-                    name = target.GetType().Name;
-                path = path.Length == 0 ? name : name + "/" + path;
-                target = GetMember(target, "parent");
-                depth++;
-            }
-            return path;
         }
 
         private static void SetOriginalBagCellHeaderBackgroundVisible(bool visible)
