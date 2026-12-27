@@ -1018,10 +1018,11 @@ namespace AdventureStorageRings
                 bool inOriginalHeaderRect = x < 484f && x + width > 299f &&
                     y < 5f && y + height > -54f;
                 bool isOriginalHeaderImage = isImage &&
-                    Math.Abs(x - 307f) <= 12f &&
-                    Math.Abs(y + 40f) <= 12f &&
-                    Math.Abs(width - 169f) <= 20f &&
-                    Math.Abs(height - 39f) <= 12f;
+                    (childName == "n130" ||
+                     (Math.Abs(x - 307f) <= 12f &&
+                      Math.Abs(y + 40f) <= 12f &&
+                      Math.Abs(width - 169f) <= 20f &&
+                      Math.Abs(height - 39f) <= 12f));
                 bool isOriginalHeaderTitle = isText && inOriginalHeaderRect &&
                     width >= 24f && width <= 220f &&
                     height >= 10f && height <= 52f;
@@ -1101,7 +1102,10 @@ namespace AdventureStorageRings
             if (!originalBagCellHeaderBackgroundCaptured)
                 CaptureOriginalBagCellHeaderBackground(window, list);
 
-            SetOriginalBagCellHeaderBackgroundVisible(lastPreparedUiAdventureMap);
+            // The original inventory header is hidden on adventure maps,
+            // and restored on the home/sect map. The previous condition was
+            // inverted, so UpdateDate's postfix re-showed the old title/image.
+            SetOriginalBagCellHeaderBackgroundVisible(!lastPreparedUiAdventureMap);
         }
 
         private static void SetOriginalBagCellHeaderBackgroundVisible(bool visible)
@@ -1616,11 +1620,13 @@ namespace AdventureStorageRings
                     float windowX = ToFloat(GetMember(window, "x"), 0f);
                     float windowY = ToFloat(GetMember(window, "y"), 0f);
 
-                    // Center the storage panel over the character page and
-                    // place its bottom edge just above the page's top edge.
-                    // FairyGUI uses downward-positive Y coordinates.
+                    // Align the panel's right edge with the character page's
+                    // right edge, leaving a small inset. This moves the panel
+                    // away from the left side while keeping its full width above
+                    // the main window.
+                    // Convert the page-space position into UI_WindowEquip-local coordinates.
                     SetMember(frame, "x",
-                        equipmentPageX + (equipmentPageWidth - panelWidth) * 0.5f - windowX);
+                        equipmentPageX + equipmentPageWidth - panelWidth - 8f - windowX);
                     SetMember(frame, "y",
                         equipmentPageY - windowY - panelHeight - 8f);
                 }
