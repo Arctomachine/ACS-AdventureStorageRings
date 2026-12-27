@@ -170,6 +170,9 @@ This is the approved implementation plan and live checklist. Work through the it
 - [x] Restrict old inventory-header cleanup to descendants of `UI_WindowEquip`, excluding the list and mod-owned panel.
 - [x] Add an explicit panel background and title strip; place the panel centered above the character page with its bottom edge above the page.
 - [x] Restrict panel dragging to the header using a header drag callback; background and item list do not initiate panel dragging.
+- [x] Identify the adventure HUD's separate six-cell list at `UI_WindowGameMain/MainList/thinginfo/bagcell`; confirm it uses the per-character `Cell1..Cell6` equipment slots rather than the shared adventure bag.
+- [x] Add a fixed right/bottom-aligned storage-panel frame around the adventure HUD list without reparenting the native GList; keep its header non-draggable and omit the close button.
+- [ ] Verify the adventure HUD panel, button refresh/binding for added cells, cell click/drag/drop, scrolling, map transitions and overflow persistence in-game.
 - [ ] Verify in-game that the old inventory title/background disappear without affecting the character screen background.
 - [ ] Verify the panel's new 60%-of-width rightward initial offset and header close/reopen behavior.
 - [ ] Identify the adventure character panel's bottom six-slot inventory from the new FairyGUI hierarchy-scan log; confirm it is character-owned and not the shared 15-slot adventure bag before replacing it with the fixed, non-dismissible storage panel.
