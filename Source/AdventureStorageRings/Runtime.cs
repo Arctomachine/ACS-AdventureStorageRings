@@ -1188,6 +1188,13 @@ namespace AdventureStorageRings
         private static object FindAdventureCharacterBagList(out object thingInfo)
         {
             thingInfo = null;
+            if (adventureStorageBagList != null && adventureStoragePanelHost != null &&
+                Object.ReferenceEquals(GetMember(adventureStorageBagList, "parent"), adventureStoragePanelHost))
+            {
+                thingInfo = adventureStoragePanelHost;
+                return adventureStorageBagList;
+            }
+
             Type rootType = FindType("FairyGUI.GRoot");
             object root = GetStaticMember(rootType, "inst");
             if (root == null)
