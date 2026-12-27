@@ -1150,10 +1150,7 @@ namespace AdventureStorageRings
             if (thingInfo == null)
                 return null;
 
-            object frame = FindDirectChildByName(thingInfo, AdventureStorageFrameName);
-            object list = frame == null
-                ? FindDirectChildByName(thingInfo, "bagcell")
-                : FindDirectChildByName(frame, "bagcell");
+            object list = FindDirectChildByName(thingInfo, "bagcell");
             Type listType = FindType("FairyGUI.GList");
             if (list == null || listType == null || !listType.IsInstanceOfType(list))
                 return null;
@@ -1174,7 +1171,7 @@ namespace AdventureStorageRings
 
             object frame = Activator.CreateInstance(componentType);
             SetMember(frame, "name", AdventureStorageFrameName);
-            SetMember(frame, "touchable", true);
+            SetMember(frame, "touchable", false);
             SetMember(frame, "draggable", false);
             Call(frame, "SetSize", width, height);
 
@@ -1326,13 +1323,17 @@ namespace AdventureStorageRings
                     adventureStorageChildCount == children.Length &&
                     Math.Abs(adventureStorageHostWidth - hostWidthBeforeLayout) <= 0.5f &&
                     Math.Abs(adventureStorageHostHeight - hostHeightBeforeLayout) <= 0.5f &&
-                    Object.ReferenceEquals(GetMember(list, "parent"), existingFrame);
+                    Object.ReferenceEquals(GetMember(list, "parent"), host);
                 if (cachedAdventurePanel)
                 {
                     float cachedPanelWidth = ToFloat(GetMember(existingFrame, "width"), 0f);
                     float cachedPanelHeight = ToFloat(GetMember(existingFrame, "height"), 0f);
-                    SetMember(existingFrame, "x", hostWidthBeforeLayout - cachedPanelWidth - AdventureStorageEdgeInset);
-                    SetMember(existingFrame, "y", hostHeightBeforeLayout - cachedPanelHeight - AdventureStorageEdgeInset);
+                    float cachedFrameX = hostWidthBeforeLayout - cachedPanelWidth - AdventureStorageEdgeInset;
+                    float cachedFrameY = hostHeightBeforeLayout - cachedPanelHeight - AdventureStorageEdgeInset;
+                    SetMember(existingFrame, "x", cachedFrameX);
+                    SetMember(existingFrame, "y", cachedFrameY);
+                    SetMember(list, "x", cachedFrameX + PersonalStoragePadding);
+                    SetMember(list, "y", cachedFrameY + PersonalStorageListTop);
                     return;
                 }
 
@@ -1414,14 +1415,18 @@ namespace AdventureStorageRings
                         Call(title, "SetSize", panelWidth - 16f, 22f);
                 }
 
-                if (!Object.ReferenceEquals(GetMember(list, "parent"), existingFrame))
-                    Call(existingFrame, "AddChild", list);
-                if (!Object.ReferenceEquals(GetMember(list, "parent"), existingFrame))
+                // Keep the native GList as a direct child of thinginfo. The
+                // game may resolve it by child name, so the new panel is a
+                // decorative sibling rather than a replacement parent.
+                if (!Object.ReferenceEquals(GetMember(list, "parent"), host))
+                    Call(host, "AddChild", list);
+                if (!Object.ReferenceEquals(GetMember(list, "parent"), host))
                 {
-                    Log("ERROR: Could not reparent the adventure bagcell list into its fixed storage panel.");
+                    Log("ERROR: Could not keep the adventure bagcell list attached to thinginfo.");
                     return;
                 }
 
+                SetMember(existingFrame, "touchable", false);
                 SetMember(existingFrame, "draggable", false);
                 SetMember(existingFrame, "visible", true);
                 object backgroundObject = FindDirectChildByName(existingFrame, "ASR_AdventureStorageBackground");
@@ -1442,10 +1447,26 @@ namespace AdventureStorageRings
                 if (titleObject != null)
                     Call(existingFrame, "SetChildIndex", titleObject, 2);
 
-                SetMember(list, "x", PersonalStoragePadding);
-                SetMember(list, "y", PersonalStorageListTop);
+                float hostWidth = ToFloat(GetMember(host, "width"), 0f);
+                float hostHeight = ToFloat(GetMember(host, "height"), 0f);
+                float frameX = hostWidth - panelWidth - AdventureStorageEdgeInset;
+                float frameY = hostHeight - panelHeight - AdventureStorageEdgeInset;
+                SetMember(existingFrame, "x", frameX);
+                SetMember(existingFrame, "y", frameY);
+
+                SetMember(list, "x", frameX + PersonalStoragePadding);
+                SetMember(list, "y", frameY + PersonalStorageListTop);
                 SetMember(list, "touchable", true);
                 SetMember(list, "draggable", false);
+
+                // Layer the backing frame immediately below the native list.
+                int listIndex = ToInt(Call(host, "GetChildIndex", list), -1);
+                if (listIndex >= 0)
+                {
+                    Call(host, "SetChildIndex", existingFrame, listIndex);
+                    int frameIndex = ToInt(Call(host, "GetChildIndex", existingFrame), listIndex);
+                    Call(host, "SetChildIndex", list, frameIndex + 1);
+                }
                 object scrollPane = GetMember(list, "scrollPane");
                 if (scrollPane != null)
                 {
@@ -1453,11 +1474,6 @@ namespace AdventureStorageRings
                     Call(scrollPane, "SetSize", listWidth, listHeight);
                     Call(scrollPane, "UpdateScrollBarVisible");
                 }
-
-                float hostWidth = ToFloat(GetMember(host, "width"), 0f);
-                float hostHeight = ToFloat(GetMember(host, "height"), 0f);
-                SetMember(existingFrame, "x", hostWidth - panelWidth - AdventureStorageEdgeInset);
-                SetMember(existingFrame, "y", hostHeight - panelHeight - AdventureStorageEdgeInset);
 
                 adventureStoragePanelHost = host;
                 adventureStoragePanelFrame = existingFrame;
