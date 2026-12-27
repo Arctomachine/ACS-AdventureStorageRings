@@ -921,7 +921,8 @@ namespace AdventureStorageRings
 
         internal static bool IsCharacterBagCellScrollPane(object scrollPane)
         {
-            if (scrollPane == null || currentCharacterBagCellList == null)
+            if (scrollPane == null ||
+                (currentCharacterBagCellList == null && adventureStorageBagList == null))
                 return false;
 
             object owner = GetMember(scrollPane, "owner");
@@ -1315,6 +1316,28 @@ namespace AdventureStorageRings
                 int targetCount = Math.Max(requiredCount, GetHighestOccupiedBagCellCount(npc));
                 if (targetCount > MaxCharacterBagCells)
                     targetCount = MaxCharacterBagCells;
+
+                float hostWidthBeforeLayout = ToFloat(GetMember(host, "width"), 0f);
+                float hostHeightBeforeLayout = ToFloat(GetMember(host, "height"), 0f);
+                bool cachedAdventurePanel =
+                    !frameCreated &&
+                    Object.ReferenceEquals(adventureStorageBagList, list) &&
+                    Object.ReferenceEquals(adventureStoragePanelHost, host) &&
+                    Object.ReferenceEquals(adventureStoragePanelFrame, existingFrame) &&
+                    Object.ReferenceEquals(adventureStorageNpc, npc) &&
+                    adventureStorageRequiredCount == targetCount &&
+                    adventureStorageChildCount == children.Length &&
+                    Math.Abs(adventureStorageHostWidth - hostWidthBeforeLayout) <= 0.5f &&
+                    Math.Abs(adventureStorageHostHeight - hostHeightBeforeLayout) <= 0.5f &&
+                    Object.ReferenceEquals(GetMember(list, "parent"), existingFrame);
+                if (cachedAdventurePanel)
+                {
+                    float cachedPanelWidth = ToFloat(GetMember(existingFrame, "width"), 0f);
+                    float cachedPanelHeight = ToFloat(GetMember(existingFrame, "height"), 0f);
+                    SetMember(existingFrame, "x", hostWidthBeforeLayout - cachedPanelWidth - AdventureStorageEdgeInset);
+                    SetMember(existingFrame, "y", hostHeightBeforeLayout - cachedPanelHeight - AdventureStorageEdgeInset);
+                    return;
+                }
 
                 for (int i = currentCount; i < targetCount; i++)
                 {
