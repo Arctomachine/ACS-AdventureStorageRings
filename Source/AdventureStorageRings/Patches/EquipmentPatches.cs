@@ -286,46 +286,5 @@ namespace AdventureStorageRings.Patches
         }
     }
 
-    // Observe FairyGUI visibility changes around the character information
-    // page. This is diagnostic only; child visibility should follow the
-    // equipment page instead of being forced open by inventory refreshes.
-    [HarmonyPatch]
-    internal static class CharacterEquipmentPageVisibilityDiagnostics
-    {
-        private static MethodBase TargetMethod()
-        {
-            Type objectType = Runtime.FindType("FairyGUI.GObject");
-            if (objectType == null)
-                return null;
-
-            return AccessTools.Method(
-                objectType,
-                "set_visible",
-                new Type[] { typeof(bool) });
-        }
-
-        private static bool Prepare()
-        {
-            try
-            {
-                MethodBase method = TargetMethod();
-                if (method == null)
-                    Runtime.Log("WARNING: Could not resolve FairyGUI.GObject.set_visible; page visibility diagnostics are unavailable.");
-                else
-                    Runtime.Log("Registered character equipment page visibility diagnostics.");
-                return method != null;
-            }
-            catch (Exception exception)
-            {
-                Runtime.Log("Skipping character equipment page visibility diagnostics: " + exception);
-                return false;
-            }
-        }
-
-        private static void Postfix(object __instance)
-        {
-            Runtime.LogEquipmentPageVisibilityChange(__instance);
-        }
-    }
 
 }
